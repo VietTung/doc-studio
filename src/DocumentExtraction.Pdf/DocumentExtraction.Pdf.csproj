@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>DocumentExtraction.Pdf</RootNamespace>
+    <AssemblyName>DocumentExtraction.Pdf</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Pinned at 0.3.78: PdfOxideNative shim pins native exports and lifetime adoption. -->
+    <PackageReference Include="PdfOxide" Version="0.3.78" />
+    <!-- 6.2.4 is the last MIT release of PDFsharp (used by FontWidthInliner and sample PDF generation). -->
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DocumentExtraction.Domain\DocumentExtraction.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DocumentExtraction.Tests" />
+  </ItemGroup>
+
+</Project>

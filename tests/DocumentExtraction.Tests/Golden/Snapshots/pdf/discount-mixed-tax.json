@@ -1,0 +1,70 @@
+{
+  "knownDefect": null,
+  "selected": "TaxExclusive",
+  "succeeded": [
+    "TaxExclusive",
+    "TaxExclusiveCalculateQuantity",
+    "TaxInclusiveCalculateUnitPrice"
+  ],
+  "country": "AUS",
+  "docType": "Invoice",
+  "confidence": 1,
+  "rounding": 0,
+  "subTotal": 387,
+  "tax": 31.5,
+  "discount": 15,
+  "total": 418.5,
+  "lines": [
+    {
+      "code": "Sample Product C1",
+      "quantity": 11,
+      "unitExclusive": 15,
+      "unitInclusive": 16.5,
+      "totalExclusive": 150,
+      "totalInclusive": 165,
+      "discount": 10,
+      "tax": 13.5,
+      "accurate": true
+    },
+    {
+      "code": "Sample Product C2",
+      "quantity": 4.4,
+      "unitExclusive": 25,
+      "unitInclusive": 27.5,
+      "totalExclusive": 100,
+      "totalInclusive": 110,
+      "discount": 0,
+      "tax": 10,
+      "accurate": true
+    },
+    {
+      "code": "Sample Fresh Product C3",
+      "quantity": 6,
+      "unitExclusive": 12,
+      "unitInclusive": 12,
+      "totalExclusive": 72,
+      "totalInclusive": 72,
+      "discount": 0,
+      "tax": 0,
+      "accurate": true
+    },
+    {
+      "code": "Sample Product C4",
+      "quantity": 2.2,
+      "unitExclusive": 40,
+      "unitInclusive": 44,
+      "totalExclusive": 80,
+      "totalInclusive": 88,
+      "discount": 0,
+      "tax": 8,
+      "accurate": true
+    }
+  ],
+  "extraction": {
+    "source": "Engine",
+    "score": 0.9048,
+    "invoiceNumber": "SAMPLE-0003",
+    "invoiceDate": "2026-10-25",
+    "abn": "42000000003"
+  }
+}

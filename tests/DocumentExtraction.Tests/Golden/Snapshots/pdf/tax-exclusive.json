@@ -1,0 +1,70 @@
+{
+  "knownDefect": null,
+  "selected": "TaxExclusive",
+  "succeeded": [
+    "TaxExclusive",
+    "TaxExclusiveCalculateQuantity",
+    "TaxExclusiveCalculateUnitPrice"
+  ],
+  "country": "AUS",
+  "docType": "Invoice",
+  "confidence": 1,
+  "rounding": 0,
+  "subTotal": 314,
+  "tax": 31.4,
+  "discount": 0,
+  "total": 345.4,
+  "lines": [
+    {
+      "code": "SMP-A1",
+      "quantity": 5,
+      "unitExclusive": 24,
+      "unitInclusive": 26.4,
+      "totalExclusive": 120,
+      "totalInclusive": 132,
+      "discount": 0,
+      "tax": 12,
+      "accurate": true
+    },
+    {
+      "code": "SMP-A2",
+      "quantity": 2,
+      "unitExclusive": 34,
+      "unitInclusive": 37.4,
+      "totalExclusive": 68,
+      "totalInclusive": 74.8,
+      "discount": 0,
+      "tax": 6.8,
+      "accurate": true
+    },
+    {
+      "code": "SMP-A3",
+      "quantity": 3,
+      "unitExclusive": 30,
+      "unitInclusive": 33,
+      "totalExclusive": 90,
+      "totalInclusive": 99,
+      "discount": 0,
+      "tax": 9,
+      "accurate": true
+    },
+    {
+      "code": "SMP-A4",
+      "quantity": 4,
+      "unitExclusive": 9,
+      "unitInclusive": 9.9,
+      "totalExclusive": 36,
+      "totalInclusive": 39.6,
+      "discount": 0,
+      "tax": 3.6,
+      "accurate": true
+    }
+  ],
+  "extraction": {
+    "source": "Engine",
+    "score": 1,
+    "invoiceNumber": "SAMPLE-0001",
+    "invoiceDate": "2026-10-14",
+    "abn": "80000000001"
+  }
+}

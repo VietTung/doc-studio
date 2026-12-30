@@ -2,7 +2,7 @@
 **/obj/
 **/node_modules/
 **/dist/
-src/InvoiceExtraction.Server/wwwroot/
+src/DocumentExtraction.Server/wwwroot/
 .git/
 .vs/
 tests/

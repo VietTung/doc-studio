@@ -16,10 +16,11 @@ Upload any text-based PDF invoice - or try the built-in synthetic samples - to r
 4. [Tax Reconciliation Modes](#tax-reconciliation-modes)
 5. [Confidence Scoring](#confidence-scoring)
 6. [Tech Stack](#tech-stack)
-7. [API Endpoints](#api-endpoints)
-8. [Running Locally & Testing](#running-locally--testing)
-9. [Embedding & Deployment](#embedding--deployment)
-10. [License](#license)
+7. [Project Structure](#project-structure)
+8. [API Endpoints](#api-endpoints)
+9. [Running Locally & Testing](#running-locally--testing)
+10. [Embedding & Deployment](#embedding--deployment)
+11. [License](#license)
 
 ---
 
@@ -31,7 +32,7 @@ The engine separates **PDF geometric extraction** from **financial reconciliatio
 flowchart TD
     PDF["Textual PDF"] --> Phase1
 
-    subgraph Phase1 ["1. Extraction Phase - InvoiceExtraction.Pdf"]
+    subgraph Phase1 ["1. Extraction Phase - DocumentExtraction.Pdf"]
         direction TB
         E1["PdfOxide native word-box & layout geometry extraction"]
         E2["Zero-shot LineItemTableDetector (two-line headers, ColumnAssigner, value vetoes)"]
@@ -44,7 +45,7 @@ flowchart TD
 
     Phase1 -->|"ExtractedInvoice<br/>(normalized lines + tri-state HasTax / HasSpecialTax flags)"| Phase2
 
-    subgraph Phase2 ["2. Processing Phase - InvoiceExtraction.Processing"]
+    subgraph Phase2 ["2. Processing Phase - DocumentExtraction.Processing"]
         direction TB
         P1["Auto-reconciliation across 6 core tax strategies (or user-defined scenarios)"]
         P2["TaxExclusive vs TaxInclusive line recalculation, discount & special-tax handling"]
@@ -60,7 +61,7 @@ flowchart TD
 
 ## Supported Document Types
 
-Document types are modelled in `InvoiceExtraction.Domain/DataTransfer/DocumentType.cs`:
+Document types are modelled in `DocumentExtraction.Domain/DataTransfer/DocumentType.cs`:
 
 | Document Type | Status | Notes |
 | --- | --- | --- |
@@ -184,14 +185,14 @@ In auto-processed runs, an invoice must satisfy `AcceptedConfidence` (default `1
 ## Tech Stack
 
 ### Backend (`.NET 9`)
-- **Runtime & Web API:** ASP.NET Core on `.NET 9.0` (`InvoiceExtraction.Server`) with Swagger/OpenAPI (dev), configurable CORS, `X-Robots-Tag: noindex, nofollow` middleware, and per-IP fixed-window rate limiting.
+- **Runtime & Web API:** ASP.NET Core on `.NET 9.0` (`DocumentExtraction.Server`) with Swagger/OpenAPI (dev), configurable CORS, `X-Robots-Tag: noindex, nofollow` middleware, and per-IP fixed-window rate limiting.
 - **PDF Geometry Engine:** [`PdfOxide` `0.3.78`](https://www.nuget.org/packages/PdfOxide) - high-performance native Rust PDF parser invoked via P/Invoke through an explicit `IPdfTextReader` abstraction and lifetime-managed native shim.
 - **PDF Utilities & Fixtures:** [`PDFsharp` `6.2.4`](https://www.nuget.org/packages/PDFsharp) (MIT) - used for font-width inlining and generating synthetic test invoices.
-- **Core Libraries:** `InvoiceExtraction.Domain` (entities, DTOs, `FieldSpecCatalog`, `ColumnAssigner`, `LineItemTaxIndicator`), `InvoiceExtraction.Pdf` (auto-detect, header detector, template engine, `ExtractionScorer`), and `InvoiceExtraction.Processing` (core tax processors, `InvoiceProcessor`, `InvoiceConfidence`).
+- **Core Libraries:** `DocumentExtraction.Domain` (entities, DTOs, `FieldSpecCatalog`, `ColumnAssigner`, `LineItemTaxIndicator`), `DocumentExtraction.Pdf` (auto-detect, header detector, template engine, `ExtractionScorer`), and `DocumentExtraction.Processing` (core tax processors, `InvoiceProcessor`, `InvoiceConfidence`).
 - **Serialization & Logging:** `System.Text.Json`, `Newtonsoft.Json` `13.0.3`, `NLog` `6.0.1`, `IMemoryCache` (SHA-256 keyed bounded reader cache, max 16 entries, 5-minute TTL).
 
 ### Frontend (`React 19` + `Vite 7`)
-- **Framework:** `React 19`, `TypeScript 5.9`, `Vite 7` (`src/invoice-extraction-client`).
+- **Framework:** `React 19`, `TypeScript 5.9`, `Vite 7` (`src/document-extraction-client`).
 - **UI & Styling:** `Ant Design 5` (`antd` `5.29` + `@ant-design/v5-patch-for-react-19`) and `Tailwind CSS 4`.
 - **Interactive PDF Rendering:** `pdfjs-dist` `6.4` - renders PDF pages onto HTML5 canvas with interactive colour-coded bounding boxes and click-and-drag region slicing.
 - **State & Networking:** `Zustand 5` and `Axios`.
@@ -200,6 +201,23 @@ In auto-processed runs, an invoice must satisfy `AcceptedConfidence` (default `1
 ### Build, Container & CI/CD
 - **Container:** Multi-stage `Dockerfile` building the React SPA (`node:22-alpine`) and publishing a single-RID **`linux-x64`** `.NET 9` image (stripping multi-OS `PdfOxide` native libraries for a lean container footprint) with an HTTP `/api/health` healthcheck.
 - **CI/CD:** GitHub Actions workflow running `dotnet test`, React typecheck + Vite build, and keyless OIDC deployment to Google Cloud Run (`australia-southeast2`).
+
+---
+
+## Project Structure
+
+The solution is `DocumentExtraction.sln`. Each project's namespaces start with the project's name.
+
+| Path | Contents |
+| --- | --- |
+| `src/DocumentExtraction.Domain` | Entities, DTOs, column and keyword mapping, tax indicators, shared helpers. No dependency on the other projects. |
+| `src/DocumentExtraction.Pdf` | PDF reading (`PdfOxide`), table and header detection, template engine, extraction scoring. |
+| `src/DocumentExtraction.Processing` | Tax strategies, `InvoiceProcessor`, `InvoiceConfidence`. Strategies are listed by name in `LogicClassResolver`; a new one must be added there. |
+| `src/DocumentExtraction.Server` | ASP.NET Core API; also serves the built client. |
+| `src/document-extraction-client` | React studio and its embeddable component. |
+| `tests/DocumentExtraction.Tests` | API, registry and golden regression tests, and the generator for the sample PDFs. |
+
+The sample invoices are fictional: suppliers, customers, products, invoice numbers and ABNs are all made up.
 
 ---
 
@@ -227,18 +245,20 @@ All `/api/demo/*` routes are rate-limited (`429 Too Many Requests` on burst) and
 
 ### 1. Run the test suite
 ```bash
-dotnet test InvoiceExtraction.sln
+dotnet test DocumentExtraction.sln
 ```
+
+The golden tests compare results with the JSON files in `tests/DocumentExtraction.Tests/Golden/Snapshots`. After an intended change, set the environment variable `UPDATE_GOLDEN=1`, run the tests once to rewrite the files, and review the differences before committing.
 
 ### 2. Run in development mode (hot-reload UI + API)
 Start the .NET API (defaults to `http://localhost:5208`):
 ```bash
-dotnet run --project src/InvoiceExtraction.Server
+dotnet run --project src/DocumentExtraction.Server
 ```
 
 In a second terminal, start the Vite dev server (proxies `/api` to the .NET server):
 ```bash
-cd src/invoice-extraction-client
+cd src/document-extraction-client
 npm install
 npm run dev
 ```
@@ -257,7 +277,7 @@ Then open `http://localhost:8080`.
 The frontend supports two integration modes for portfolio or host-app embedding:
 
 1. **Iframe Embed Mode (`?embed=1`):** Appending `?embed=1` (and optional `&theme=dark|light`) switches the studio into a compact frameless layout and emits height/status events via `window.postMessage`.
-2. **Direct React Component Export (`./embed`):** `src/invoice-extraction-client/src/embed.ts` exports `<InvoiceExtractionStudio />` for direct bundling into another React application.
+2. **Direct React Component Export (`./embed`):** `src/document-extraction-client/src/embed.ts` exports `<InvoiceExtractionStudio />` for direct bundling into another React application.
 
 Environment variables supported by the server:
 - `CORS__AllowedOrigins` - Semicolon- or comma-separated list of allowed frontend origins (e.g. `https://tungnguyenviet.com;http://localhost:4321`).

@@ -1,0 +1,93 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 2384 >>
+stream
+0.96 0.99 0.96 rg 40 742 515 62 re f
+0.92 0.95 0.93 rg 40 578 515 22 re f
+0.65 G 1 w 40 742 m 555 742 l S
+0.45 G 0.9 w 40 600 m 555 600 l S
+0.45 G 0.9 w 40 578 m 555 578 l S
+0.7 G 0.8 w 40 480 m 555 480 l S
+0.4 G 1 w 355 412 m 555 412 l S
+0 0 0 rg
+BT /F2 16 Tf 52 780 Td (SAMPLE SUPPLIER B PTY LTD) Tj ET
+BT /F1 9 Tf 52 762 Td (2 Example Street, Sampletown QLD 4000) Tj ET
+BT /F1 9 Tf 52 749 Td (ABN: 61 000 000 002) Tj ET
+BT /F2 18 Tf 415 778 Td (TAX INVOICE) Tj ET
+BT /F2 9 Tf 52 712 Td (Customer:) Tj ET
+BT /F1 9 Tf 52 698 Td (Sample Customer B) Tj ET
+BT /F1 9 Tf 52 685 Td (20 Example Road, Sampletown SA 5000) Tj ET
+BT /F2 9 Tf 355 712 Td (Invoice No:) Tj ET
+BT /F1 9 Tf 455 712 Td (SAMPLE-0002) Tj ET
+BT /F2 9 Tf 355 696 Td (Invoice Date:) Tj ET
+BT /F1 9 Tf 455 696 Td (21/10/2026) Tj ET
+BT /F2 9 Tf 355 680 Td (Due Date:) Tj ET
+BT /F1 9 Tf 455 680 Td (04/11/2026) Tj ET
+BT /F2 9 Tf 48 585 Td (Item Code) Tj ET
+BT /F2 9 Tf 112 585 Td (Description) Tj ET
+BT /F2 9 Tf 295 585 Td (Qty) Tj ET
+BT /F2 9 Tf 335 585 Td (Unit Price) Tj ET
+BT /F2 9 Tf 415 585 Td (GST) Tj ET
+BT /F2 9 Tf 472 585 Td (Total \(Inc\)) Tj ET
+BT /F1 9 Tf 48 558 Td (SMP-B1) Tj ET
+BT /F1 9 Tf 112 558 Td (Sample Product B1) Tj ET
+BT /F1 9 Tf 300 558 Td (3) Tj ET
+BT /F1 9 Tf 342 558 Td (22.00) Tj ET
+BT /F1 9 Tf 418 558 Td (6.00) Tj ET
+BT /F1 9 Tf 482 558 Td (66.00) Tj ET
+BT /F1 9 Tf 48 538 Td (SMP-B2) Tj ET
+BT /F1 9 Tf 112 538 Td (Sample Product B2) Tj ET
+BT /F1 9 Tf 300 538 Td (2) Tj ET
+BT /F1 9 Tf 342 538 Td (55.00) Tj ET
+BT /F1 9 Tf 418 538 Td (10.00) Tj ET
+BT /F1 9 Tf 482 538 Td (110.00) Tj ET
+BT /F1 9 Tf 48 518 Td (SMP-B3) Tj ET
+BT /F1 9 Tf 112 518 Td (Sample Product B3) Tj ET
+BT /F1 9 Tf 300 518 Td (4) Tj ET
+BT /F1 9 Tf 342 518 Td (16.50) Tj ET
+BT /F1 9 Tf 418 518 Td (6.00) Tj ET
+BT /F1 9 Tf 482 518 Td (66.00) Tj ET
+BT /F1 9 Tf 48 498 Td (SMP-B4) Tj ET
+BT /F1 9 Tf 112 498 Td (Sample Product B4) Tj ET
+BT /F1 9 Tf 300 498 Td (5) Tj ET
+BT /F1 9 Tf 342 498 Td (11.00) Tj ET
+BT /F1 9 Tf 418 498 Td (5.00) Tj ET
+BT /F1 9 Tf 482 498 Td (55.00) Tj ET
+BT /F2 9 Tf 360 456 Td (Sub Total:) Tj ET
+BT /F1 9 Tf 480 456 Td ($270.00) Tj ET
+BT /F2 9 Tf 360 436 Td (GST \(10%\):) Tj ET
+BT /F1 9 Tf 480 436 Td ($27.00) Tj ET
+BT /F2 10 Tf 360 418 Td (Total Amount:) Tj ET
+BT /F2 10 Tf 478 418 Td ($297.00) Tj ET
+BT /F1 8 Tf 52 360 Td (All unit prices and line totals shown above are inclusive of 10% GST.) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2831
+%%EOF

@@ -1,0 +1,68 @@
+{
+  "knownDefect": null,
+  "selected": "TaxInclusive",
+  "succeeded": [
+    "TaxInclusive"
+  ],
+  "country": "AUS",
+  "docType": "Invoice",
+  "confidence": 1,
+  "rounding": 0,
+  "subTotal": 270,
+  "tax": 27,
+  "discount": 0,
+  "total": 297,
+  "lines": [
+    {
+      "code": "SMP-B1",
+      "quantity": 3.3,
+      "unitExclusive": 20,
+      "unitInclusive": 22,
+      "totalExclusive": 60,
+      "totalInclusive": 66,
+      "discount": 0,
+      "tax": 6,
+      "accurate": true
+    },
+    {
+      "code": "SMP-B2",
+      "quantity": 2.2,
+      "unitExclusive": 49.999,
+      "unitInclusive": 55,
+      "totalExclusive": 99.999,
+      "totalInclusive": 110,
+      "discount": 0,
+      "tax": 10,
+      "accurate": true
+    },
+    {
+      "code": "SMP-B3",
+      "quantity": 4.399,
+      "unitExclusive": 14.999,
+      "unitInclusive": 16.5,
+      "totalExclusive": 59.999,
+      "totalInclusive": 66,
+      "discount": 0,
+      "tax": 6,
+      "accurate": true
+    },
+    {
+      "code": "SMP-B4",
+      "quantity": 5.5,
+      "unitExclusive": 10,
+      "unitInclusive": 11,
+      "totalExclusive": 50,
+      "totalInclusive": 55,
+      "discount": 0,
+      "tax": 5,
+      "accurate": true
+    }
+  ],
+  "extraction": {
+    "source": "Engine",
+    "score": 0.8571,
+    "invoiceNumber": "SAMPLE-0002",
+    "invoiceDate": "2026-10-21",
+    "abn": "61000000002"
+  }
+}

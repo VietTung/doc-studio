@@ -29,18 +29,18 @@ jobs:
 
       - name: Restore & Test .NET Solution
         run: |
-          dotnet restore InvoiceExtraction.sln
-          dotnet test InvoiceExtraction.sln -c Release --no-restore
+          dotnet restore DocumentExtraction.sln
+          dotnet test DocumentExtraction.sln -c Release --no-restore
 
       - name: Setup Node 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: src/invoice-extraction-client/package-lock.json
+          cache-dependency-path: src/document-extraction-client/package-lock.json
 
       - name: Typecheck & Build React Studio
-        working-directory: src/invoice-extraction-client
+        working-directory: src/document-extraction-client
         run: |
           npm ci
           npm run build

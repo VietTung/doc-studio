@@ -14,7 +14,7 @@ dist/
 *.local
 
 # Built SPA output copied into Server wwwroot (rebuilt cleanly in Docker / CI)
-src/InvoiceExtraction.Server/wwwroot/
+src/DocumentExtraction.Server/wwwroot/
 
 # Local migration planning notes (keep internal notes out of public git history)
 implementation_plan.md

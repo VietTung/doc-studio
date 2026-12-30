@@ -4,9 +4,9 @@
 # 1. Build React SPA
 FROM node:22-alpine AS frontend
 WORKDIR /client
-COPY src/invoice-extraction-client/package*.json ./
+COPY src/document-extraction-client/package*.json ./
 RUN npm ci
-COPY src/invoice-extraction-client/ ./
+COPY src/document-extraction-client/ ./
 ARG VITE_API_BASE_URL=/api
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
@@ -14,20 +14,20 @@ RUN npm run build
 # 2. Build & publish .NET 9 API targeting linux-x64 only (trims multi-OS PdfOxide native binaries)
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS backend
 WORKDIR /app
-COPY InvoiceExtraction.sln ./
-COPY src/InvoiceExtraction.Domain/InvoiceExtraction.Domain.csproj src/InvoiceExtraction.Domain/
-COPY src/InvoiceExtraction.Pdf/InvoiceExtraction.Pdf.csproj src/InvoiceExtraction.Pdf/
-COPY src/InvoiceExtraction.Processing/InvoiceExtraction.Processing.csproj src/InvoiceExtraction.Processing/
-COPY src/InvoiceExtraction.Server/InvoiceExtraction.Server.csproj src/InvoiceExtraction.Server/
-RUN dotnet restore src/InvoiceExtraction.Server/InvoiceExtraction.Server.csproj -r linux-x64
+COPY DocumentExtraction.sln ./
+COPY src/DocumentExtraction.Domain/DocumentExtraction.Domain.csproj src/DocumentExtraction.Domain/
+COPY src/DocumentExtraction.Pdf/DocumentExtraction.Pdf.csproj src/DocumentExtraction.Pdf/
+COPY src/DocumentExtraction.Processing/DocumentExtraction.Processing.csproj src/DocumentExtraction.Processing/
+COPY src/DocumentExtraction.Server/DocumentExtraction.Server.csproj src/DocumentExtraction.Server/
+RUN dotnet restore src/DocumentExtraction.Server/DocumentExtraction.Server.csproj -r linux-x64
 
-COPY src/InvoiceExtraction.Domain/ src/InvoiceExtraction.Domain/
-COPY src/InvoiceExtraction.Pdf/ src/InvoiceExtraction.Pdf/
-COPY src/InvoiceExtraction.Processing/ src/InvoiceExtraction.Processing/
-COPY src/InvoiceExtraction.Server/ src/InvoiceExtraction.Server/
-COPY --from=frontend /client/dist/ src/InvoiceExtraction.Server/wwwroot/
+COPY src/DocumentExtraction.Domain/ src/DocumentExtraction.Domain/
+COPY src/DocumentExtraction.Pdf/ src/DocumentExtraction.Pdf/
+COPY src/DocumentExtraction.Processing/ src/DocumentExtraction.Processing/
+COPY src/DocumentExtraction.Server/ src/DocumentExtraction.Server/
+COPY --from=frontend /client/dist/ src/DocumentExtraction.Server/wwwroot/
 
-RUN dotnet publish src/InvoiceExtraction.Server/InvoiceExtraction.Server.csproj \
+RUN dotnet publish src/DocumentExtraction.Server/DocumentExtraction.Server.csproj \
     -c Release -r linux-x64 --self-contained false --no-restore \
     -o /out
 
@@ -42,4 +42,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD curl -fsS http://localhost:8080/api/health || exit 1
 
-ENTRYPOINT ["dotnet", "InvoiceExtraction.Server.dll"]
+ENTRYPOINT ["dotnet", "DocumentExtraction.Server.dll"]
