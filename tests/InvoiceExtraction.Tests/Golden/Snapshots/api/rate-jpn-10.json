@@ -1,0 +1,30 @@
+{
+  "knownDefect": null,
+  "selected": "TaxExclusive",
+  "succeeded": [
+    "TaxExclusive",
+    "TaxExclusiveCalculateQuantity",
+    "TaxExclusiveCalculateUnitPrice"
+  ],
+  "country": "JP",
+  "docType": "Invoice",
+  "confidence": 1,
+  "rounding": 0,
+  "subTotal": 1000,
+  "tax": 100,
+  "discount": 0,
+  "total": 1100,
+  "lines": [
+    {
+      "code": "A",
+      "quantity": 10,
+      "unitExclusive": 100,
+      "unitInclusive": 110,
+      "totalExclusive": 1000,
+      "totalInclusive": 1100,
+      "discount": 0,
+      "tax": 100,
+      "accurate": true
+    }
+  ]
+}

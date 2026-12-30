@@ -1,0 +1,26 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+
+# Node / Vite
+node_modules/
+dist/
+.vite/
+.env
+*.local
+
+# Built SPA output copied into Server wwwroot (rebuilt cleanly in Docker / CI)
+src/InvoiceExtraction.Server/wwwroot/
+
+# Local migration planning notes (keep internal notes out of public git history)
+implementation_plan.md
+implementation_plan_v2.md
+implementation_plan_final.md
+
+# OS / Editor
+.DS_Store
+Thumbs.db

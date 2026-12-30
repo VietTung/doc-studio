@@ -1,0 +1,26 @@
+{
+  "knownDefect": "F1",
+  "selected": "TaxExclusive",
+  "succeeded": [],
+  "country": "AUS",
+  "docType": "Invoice",
+  "confidence": 0.8,
+  "rounding": 100,
+  "subTotal": 1000,
+  "tax": 100,
+  "discount": 0,
+  "total": 1200,
+  "lines": [
+    {
+      "code": "A",
+      "quantity": 10,
+      "unitExclusive": 100,
+      "unitInclusive": 110,
+      "totalExclusive": 1000,
+      "totalInclusive": 1100,
+      "discount": 0,
+      "tax": 100,
+      "accurate": true
+    }
+  ]
+}

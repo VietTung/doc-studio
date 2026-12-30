@@ -1,0 +1,101 @@
+name: CI & Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: invoice-extraction-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Test .NET & Build Client
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Restore & Test .NET Solution
+        run: |
+          dotnet restore InvoiceExtraction.sln
+          dotnet test InvoiceExtraction.sln -c Release --no-restore
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: src/invoice-extraction-client/package-lock.json
+
+      - name: Typecheck & Build React Studio
+        working-directory: src/invoice-extraction-client
+        run: |
+          npm ci
+          npm run build
+
+  deploy:
+    name: Deploy to Google Cloud Run
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Cloud Run deploy secrets configured
+        id: check_secrets
+        env:
+          WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          SA_EMAIL: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          if [ -z "$WIF_PROVIDER" ] || [ -z "$SA_EMAIL" ] || [ -z "$PROJECT_ID" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Cloud Run secrets not configured yet - skipping deploy step."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate to Google Cloud (Keyless OIDC)
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Deploy container to Cloud Run (Tier 1 Free Region)
+        if: steps.check_secrets.outputs.ready == 'true'
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.CLOUD_RUN_SERVICE || 'invoice-extraction-demo' }}
+          region: ${{ vars.GCP_REGION || 'us-west1' }}
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+          source: .
+          flags: >-
+            --allow-unauthenticated
+            --port=8080
+            --cpu=1
+            --memory=1Gi
+            --min-instances=0
+            --max-instances=2
+            --concurrency=10
+            --timeout=60
+          env_vars: |-
+            ASPNETCORE_ENVIRONMENT=Production
+            CORS__AllowedOrigins=${{ vars.CORS_ALLOWED_ORIGINS || 'https://viettung.dev' }}
+            RateLimit__PermitsPerMinute=30

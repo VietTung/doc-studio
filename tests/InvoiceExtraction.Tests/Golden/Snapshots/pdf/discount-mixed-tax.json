@@ -1,0 +1,70 @@
+{
+  "knownDefect": null,
+  "selected": "TaxExclusive",
+  "succeeded": [
+    "TaxExclusive",
+    "TaxExclusiveCalculateQuantity",
+    "TaxInclusiveCalculateUnitPrice"
+  ],
+  "country": "AUS",
+  "docType": "Invoice",
+  "confidence": 1,
+  "rounding": 0,
+  "subTotal": 387,
+  "tax": 31.5,
+  "discount": 15,
+  "total": 418.5,
+  "lines": [
+    {
+      "code": "Kraft Takeaway Bags Medium",
+      "quantity": 11,
+      "unitExclusive": 15,
+      "unitInclusive": 16.5,
+      "totalExclusive": 150,
+      "totalInclusive": 165,
+      "discount": 10,
+      "tax": 13.5,
+      "accurate": true
+    },
+    {
+      "code": "Compostable Salad Bowls 250pk",
+      "quantity": 4.4,
+      "unitExclusive": 25,
+      "unitInclusive": 27.5,
+      "totalExclusive": 100,
+      "totalInclusive": 110,
+      "discount": 0,
+      "tax": 10,
+      "accurate": true
+    },
+    {
+      "code": "Organic Rolled Oats Bulk 5kg",
+      "quantity": 6,
+      "unitExclusive": 12,
+      "unitInclusive": 12,
+      "totalExclusive": 72,
+      "totalInclusive": 72,
+      "discount": 0,
+      "tax": 0,
+      "accurate": true
+    },
+    {
+      "code": "Thermal Receipt Rolls 50pk",
+      "quantity": 2.2,
+      "unitExclusive": 40,
+      "unitInclusive": 44,
+      "totalExclusive": 80,
+      "totalInclusive": 88,
+      "discount": 0,
+      "tax": 8,
+      "accurate": true
+    }
+  ],
+  "extraction": {
+    "source": "Engine",
+    "score": 0.9048,
+    "invoiceNumber": "PP-2026-7731",
+    "invoiceDate": "2026-10-25",
+    "abn": "33102417032"
+  }
+}

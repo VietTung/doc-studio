@@ -1,0 +1,106 @@
+{
+  "knownDefect": null,
+  "selected": null,
+  "selectedStatus": "ProcessFailed",
+  "results": {
+    "TaxExclusive": {
+      "succeeded": false,
+      "confidence": 0,
+      "rounding": 999999.99,
+      "subTotal": 150,
+      "tax": 15,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
+      "lines": []
+    },
+    "TaxExclusiveCalculateQuantity": {
+      "succeeded": false,
+      "confidence": 0,
+      "rounding": 999999.99,
+      "subTotal": 150,
+      "tax": 15,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
+      "lines": []
+    },
+    "TaxExclusiveCalculateUnitPrice": {
+      "succeeded": false,
+      "confidence": 0,
+      "rounding": 999999.99,
+      "subTotal": 150,
+      "tax": 15,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
+      "lines": []
+    },
+    "TaxExclusiveForLiquorUsingBasePrice": {
+      "succeeded": false,
+      "confidence": 0,
+      "rounding": 999999.99,
+      "subTotal": 150,
+      "tax": 15,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
+      "lines": []
+    },
+    "TaxExclusiveNoSubtotal": {
+      "succeeded": false,
+      "confidence": 0,
+      "rounding": 999999.99,
+      "subTotal": 150,
+      "tax": 15,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
+      "lines": []
+    },
+    "TaxInclusive": {
+      "succeeded": false,
+      "confidence": 0,
+      "rounding": 999999.99,
+      "subTotal": 150,
+      "tax": 15,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
+      "lines": []
+    },
+    "TaxInclusiveCalculateQuantity": {
+      "succeeded": false,
+      "confidence": 0,
+      "rounding": 999999.99,
+      "subTotal": 150,
+      "tax": 15,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
+      "lines": []
+    },
+    "TaxInclusiveCalculateUnitPrice": {
+      "succeeded": false,
+      "confidence": 0,
+      "rounding": 999999.99,
+      "subTotal": 150,
+      "tax": 15,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
+      "lines": []
+    },
+    "TaxInclusiveNoSubtotal": {
+      "succeeded": false,
+      "confidence": 0,
+      "rounding": 999999.99,
+      "subTotal": 150,
+      "tax": 15,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
+      "lines": []
+    }
+  }
+}

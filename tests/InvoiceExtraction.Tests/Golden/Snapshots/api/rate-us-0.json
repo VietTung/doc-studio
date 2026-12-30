@@ -1,0 +1,33 @@
+{
+  "knownDefect": null,
+  "selected": "TaxExclusive",
+  "succeeded": [
+    "TaxExclusive",
+    "TaxInclusive",
+    "TaxExclusiveCalculateQuantity",
+    "TaxInclusiveCalculateQuantity",
+    "TaxExclusiveCalculateUnitPrice",
+    "TaxInclusiveCalculateUnitPrice"
+  ],
+  "country": "AUS",
+  "docType": "Invoice",
+  "confidence": 1,
+  "rounding": 0,
+  "subTotal": 1000,
+  "tax": 0,
+  "discount": 0,
+  "total": 1000,
+  "lines": [
+    {
+      "code": "A",
+      "quantity": 10,
+      "unitExclusive": 100,
+      "unitInclusive": 100,
+      "totalExclusive": 1000,
+      "totalInclusive": 1000,
+      "discount": 0,
+      "tax": 0,
+      "accurate": true
+    }
+  ]
+}
