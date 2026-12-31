@@ -212,6 +212,19 @@ namespace DocumentExtraction.Tests
             Assert.That(body.Value, Does.Contain("SAMPLE-0001"));
         }
 
+        /// <summary>The server keeps 16 open readers: a file beyond that must be read like any other, also several at once.</summary>
+        [Test]
+        public async Task MoreFilesThanTheReaderCacheHolds()
+        {
+            var files = Enumerable.Range(1, 40).Select(n => Convert.ToBase64String(
+                SampleInvoiceGenerator.TitledDocument("TAX INVOICE", false, ("Invoice Number:", $"SAMPLE-{n:0000}"), ("Date:", "14/10/2026")))).ToList();
+            foreach (var batch in files.Chunk(4))
+            {
+                var responses = await Task.WhenAll(batch.Select(file => _client.PostAsJsonAsync("/api/demo/auto-detect", new DemoAutoDetectRequest { File = file })));
+                Assert.That(responses.Select(r => r.StatusCode), Is.All.EqualTo(HttpStatusCode.OK));
+            }
+        }
+
         /// <summary>
         /// Regenerates the demo's committed sample PDFs. Explicit, so an ordinary test run leaves the source tree alone:
         /// dotnet test --filter "Name=WriteSyntheticSamplePdfsToClientPublicFolder"

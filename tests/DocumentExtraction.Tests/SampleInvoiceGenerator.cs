@@ -19,8 +19,39 @@ namespace DocumentExtraction.Tests
         public static byte[] BuildA4Page(
             IEnumerable<TextItem> texts,
             IEnumerable<LineRule>? rules = null,
-            IEnumerable<RectFill>? fills = null)
+            IEnumerable<RectFill>? fills = null) =>
+            BuildA4Pages(new Page(texts, rules, fills));
+
+        public sealed record Page(IEnumerable<TextItem> Texts, IEnumerable<LineRule>? Rules = null, IEnumerable<RectFill>? Fills = null);
+
+        public static byte[] BuildA4Pages(params Page[] pages)
         {
+            // Objects: 1 catalog, 2 page list, 3 first page, 4 and 5 fonts, 6 first content; then page and content in pairs.
+            static int PageObject(int i) => i == 0 ? 3 : 5 + 2 * i;
+            static int ContentObject(int i) => i == 0 ? 6 : 6 + 2 * i;
+            static string PageDictionary(int i) =>
+                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents {ContentObject(i)} 0 R >>";
+
+            var objects = new List<string>
+            {
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                $"<< /Type /Pages /Kids [{string.Join(" ", pages.Select((_, i) => PageObject(i) + " 0 R"))}] /Count {pages.Length} >>",
+                PageDictionary(0),
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+                ContentStream(pages[0]),
+            };
+            for (int i = 1; i < pages.Length; i++)
+            {
+                objects.Add(PageDictionary(i));
+                objects.Add(ContentStream(pages[i]));
+            }
+            return BuildRawPdf(objects.ToArray());
+        }
+
+        private static string ContentStream(Page page)
+        {
+            var (texts, rules, fills) = page;
             var content = new StringBuilder();
 
             if (fills != null)
@@ -47,14 +78,7 @@ namespace DocumentExtraction.Tests
                 content.Append(CultureInfo.InvariantCulture, $"BT {font} {t.Size:0.##} Tf {t.X:0.##} {t.Y:0.##} Td ({escaped}) Tj ET\n");
             }
 
-            string stream = $"<< /Length {content.Length} >>\nstream\n{content}endstream";
-            return BuildRawPdf(
-                "<< /Type /Catalog /Pages 2 0 R >>",
-                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
-                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
-                stream);
+            return $"<< /Length {content.Length} >>\nstream\n{content}endstream";
         }
 
         private static byte[] BuildRawPdf(params string[] objects)

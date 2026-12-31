@@ -5,7 +5,6 @@ namespace DocumentExtraction.Tests.Golden
     /// <summary>One synthetic invoice, as extraction would hand it to reconciliation.</summary>
     /// <param name="Name">Also the snapshot's file name.</param>
     /// <param name="Country">Processing country code, as stored on the invoice.</param>
-
     /// <param name="KnownDefect">
     /// The finding (implementation_plan_final.md, section 2) this snapshot is wrong because of. Fixing that finding is
     /// expected to change the snapshot; a change to any case without one is a regression until shown otherwise.

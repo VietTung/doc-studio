@@ -1,0 +1,295 @@
+{
+  "falseAccepts": "5/14",
+  "straightThrough": "9/24",
+  "fieldsRight": {
+    "all": "126/196",
+    "byField": {
+      "date": "20/28",
+      "documents": "20/28",
+      "kind": "20/28",
+      "lines": "19/28",
+      "number": "20/28",
+      "tax": "12/28",
+      "total": "15/28"
+    },
+    "byCountry": {
+      "AUS": "97/140",
+      "DEU": "5/14",
+      "JPN": "0/14",
+      "NZL": "7/7",
+      "SG": "5/7",
+      "UK": "5/7",
+      "US": "7/7"
+    },
+    "byLayout": {
+      "misprint": "18/21",
+      "mixed-rate": "0/7",
+      "multi-page": "16/27",
+      "not-financial": "1/1",
+      "scan": "0/7",
+      "service": "0/7",
+      "statement": "0/7",
+      "table": "91/112",
+      "transposed": "0/7"
+    }
+  },
+  "cases": {
+    "au-demo-tax-exclusive": {
+      "outcome": "accepted",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "au-demo-tax-inclusive": {
+      "outcome": "accepted",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "au-demo-discount-mixed-tax": {
+      "outcome": "accepted",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "au-credit-note-negative": {
+      "outcome": "accepted",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "au-credit-note-positive": {
+      "outcome": "accepted",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "au-no-title": {
+      "outcome": "review",
+      "failedChecks": [
+        "KnownKind"
+      ],
+      "wrongFields": []
+    },
+    "au-freight": {
+      "outcome": "review",
+      "failedChecks": [
+        "Reconciled",
+        "Confidence"
+      ],
+      "wrongFields": [
+        "tax 0 (16)"
+      ]
+    },
+    "au-one-line": {
+      "outcome": "accepted",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "au-many-lines": {
+      "outcome": "accepted",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "au-misprinted-total": {
+      "outcome": "review (right)",
+      "failedChecks": [
+        "Reconciled",
+        "Confidence"
+      ],
+      "wrongFields": [
+        "tax 16.5 (15)",
+        "lines 2 (2)"
+      ]
+    },
+    "au-misprinted-tax": {
+      "outcome": "review (right)",
+      "failedChecks": [
+        "Reconciled",
+        "Confidence"
+      ],
+      "wrongFields": [
+        "tax 0 (40)"
+      ]
+    },
+    "au-misprinted-line": {
+      "outcome": "FALSE ACCEPT",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "au-cover-page": {
+      "outcome": "review",
+      "failedChecks": [
+        "NothingExtracted"
+      ],
+      "wrongFields": [
+        "documents 0 (1)",
+        "kind none (Invoice)",
+        "number none (EVAL-0008)",
+        "date none (2026-10-14)",
+        "tax none (15)",
+        "total none (165)",
+        "lines none (2)"
+      ]
+    },
+    "au-two-invoices": {
+      "outcome": "review",
+      "failedChecks": [
+        "Confidence"
+      ],
+      "wrongFields": [
+        "tax 0 (10)",
+        "total 100 (110)"
+      ]
+    },
+    "au-table-over-two-pages": {
+      "outcome": "FALSE ACCEPT",
+      "failedChecks": [],
+      "wrongFields": [
+        "tax 0 (59.50)",
+        "total 595 (654.50)"
+      ]
+    },
+    "au-transposed-table": {
+      "outcome": "review",
+      "failedChecks": [
+        "NothingExtracted"
+      ],
+      "wrongFields": [
+        "documents 0 (1)",
+        "kind none (Invoice)",
+        "number none (EVAL-0011)",
+        "date none (2026-10-14)",
+        "tax none (15)",
+        "total none (165)",
+        "lines none (2)"
+      ]
+    },
+    "au-service-amount-only": {
+      "outcome": "review",
+      "failedChecks": [
+        "NothingExtracted"
+      ],
+      "wrongFields": [
+        "documents 0 (1)",
+        "kind none (Invoice)",
+        "number none (EVAL-0012)",
+        "date none (2026-10-14)",
+        "tax none (15)",
+        "total none (165)",
+        "lines none (2)"
+      ]
+    },
+    "au-statement": {
+      "outcome": "review",
+      "failedChecks": [
+        "NothingExtracted"
+      ],
+      "wrongFields": [
+        "documents 0 (1)",
+        "kind none (Statement)",
+        "number none (ACC-001)",
+        "date none (2026-10-14)",
+        "tax none (0)",
+        "total none (275)",
+        "lines none (0)"
+      ]
+    },
+    "au-letter": {
+      "outcome": "review (right)",
+      "failedChecks": [
+        "NothingExtracted"
+      ],
+      "wrongFields": []
+    },
+    "au-scan": {
+      "outcome": "review",
+      "failedChecks": [
+        "NothingExtracted"
+      ],
+      "wrongFields": [
+        "documents 0 (1)",
+        "kind none (Invoice)",
+        "number none (EVAL-0008)",
+        "date none (2026-10-14)",
+        "tax none (15)",
+        "total none (165)",
+        "lines none (2)"
+      ]
+    },
+    "nz-15": {
+      "outcome": "accepted",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "uk-20": {
+      "outcome": "FALSE ACCEPT",
+      "failedChecks": [],
+      "wrongFields": [
+        "tax 0 (30)",
+        "total 150 (180)"
+      ]
+    },
+    "us-no-tax": {
+      "outcome": "accepted",
+      "failedChecks": [],
+      "wrongFields": []
+    },
+    "sg-9": {
+      "outcome": "FALSE ACCEPT",
+      "failedChecks": [],
+      "wrongFields": [
+        "tax 0 (13.50)",
+        "total 150 (163.50)"
+      ]
+    },
+    "jp-10-english": {
+      "outcome": "review",
+      "failedChecks": [
+        "NothingExtracted"
+      ],
+      "wrongFields": [
+        "documents 0 (1)",
+        "kind none (Invoice)",
+        "number none (EVAL-0105)",
+        "date none (2026-10-14)",
+        "tax none (1500)",
+        "total none (16500)",
+        "lines none (2)"
+      ]
+    },
+    "jp-10-and-8-english": {
+      "outcome": "review",
+      "failedChecks": [
+        "NothingExtracted"
+      ],
+      "wrongFields": [
+        "documents 0 (1)",
+        "kind none (Invoice)",
+        "number none (EVAL-0106)",
+        "date none (2026-10-14)",
+        "tax none (1400)",
+        "total none (16400)",
+        "lines none (2)"
+      ]
+    },
+    "de-19-english": {
+      "outcome": "FALSE ACCEPT",
+      "failedChecks": [],
+      "wrongFields": [
+        "tax 0 (285)",
+        "total 1500 (1785)"
+      ]
+    },
+    "de-19-german": {
+      "outcome": "review",
+      "failedChecks": [
+        "NothingExtracted"
+      ],
+      "wrongFields": [
+        "documents 0 (1)",
+        "kind none (Invoice)",
+        "number none (EVAL-0108)",
+        "date none (2026-10-14)",
+        "tax none (285)",
+        "total none (1785)",
+        "lines none (2)"
+      ]
+    }
+  }
+}

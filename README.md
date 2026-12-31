@@ -217,7 +217,7 @@ The solution is `DocumentExtraction.sln`. Each project's namespaces start with t
 | `src/DocumentExtraction.Processing` | Tax strategies, `InvoiceProcessor`, `InvoiceConfidence`. Strategies are listed by name in `LogicClassResolver`; a new one must be added there. |
 | `src/DocumentExtraction.Server` | ASP.NET Core API; also serves the built client. |
 | `src/document-extraction-client` | React studio and its embeddable component. |
-| `tests/DocumentExtraction.Tests` | API, registry and golden regression tests, and the generator for the sample PDFs. |
+| `tests/DocumentExtraction.Tests` | API, registry, golden regression and evaluation tests, and the generator for the sample PDFs. |
 
 The sample invoices are fictional: suppliers, customers, products, invoice numbers and ABNs are all made up.
 
@@ -251,6 +251,10 @@ dotnet test DocumentExtraction.sln
 ```
 
 The golden tests compare results with the JSON files in `tests/DocumentExtraction.Tests/Golden/Snapshots`. After an intended change, set the environment variable `UPDATE_GOLDEN=1`, run the tests once to rewrite the files, and review the differences before committing.
+
+The evaluation tests (`tests/DocumentExtraction.Tests/Evaluation`) run whole synthetic PDFs against known right answers and report how many are accepted, how many would be **accepted wrongly**, and which fields are right by country and layout. The report is the snapshot `evaluation/synthetic.json`. It includes documents the engine cannot read yet, such as cover pages, transposed tables and German number formats, so not every case is expected to pass. A wrong accept without a listed cause fails the tests.
+
+Real documents can be measured the same way without adding them to the repository: see `PrivateCorpus` in `EvaluationTests.cs`.
 
 ### 2. Run in development mode (hot-reload UI + API)
 Start the .NET API (defaults to `http://localhost:5208`):

@@ -80,28 +80,22 @@ namespace DocumentExtraction.Server.Services
             if (!TryDecodePdf(request?.File, out var bytes, out var error))
                 return new DemoAutoDetectResponse { IsSuccess = false, Info = error };
 
-            var reader = GetCachedReader(bytes);
-            AutoDetectResult detection;
-            List<string> abns;
-
-            lock (reader)
+            return WithReader(bytes, reader =>
             {
                 int pageCount = reader.GetPageCount();
                 if (request!.PageIndex < 0 || request.PageIndex >= pageCount)
                     return new DemoAutoDetectResponse { IsSuccess = false, Info = $"The PDF has no page {request.PageIndex + 1} (total pages: {pageCount})." };
 
-                detection = AutoExtraction.Detect(reader, request.PageIndex, "INVOICE");
-                abns = ExtractAbns(reader);
-            }
-
-            return new DemoAutoDetectResponse
-            {
-                IsSuccess = detection.FoundTable,
-                Info = detection.FoundTable ? null : "No line-items table was found on this page.",
-                Template = JsonNode.Parse(detection.Template.Template.ToJson()),
-                Detection = ToDetectionDto(detection),
-                Abns = abns,
-            };
+                var detection = AutoExtraction.Detect(reader, request.PageIndex, "INVOICE");
+                return new DemoAutoDetectResponse
+                {
+                    IsSuccess = detection.FoundTable,
+                    Info = detection.FoundTable ? null : "No line-items table was found on this page.",
+                    Template = JsonNode.Parse(detection.Template.Template.ToJson()),
+                    Detection = ToDetectionDto(detection),
+                    Abns = ExtractAbns(reader),
+                };
+            });
         }
 
         public DemoAutoExtractResponse AutoExtract(DemoAutoExtractRequest request, CancellationToken cancellationToken = default)
@@ -112,12 +106,7 @@ namespace DocumentExtraction.Server.Services
             var region = DemoRegion.Resolve(request!.Country, request.TaxRate);
             var result = AutoExtraction.Extract(bytes, region.TaxRate, region.Culture, cancellationToken: cancellationToken);
 
-            var reader = GetCachedReader(bytes);
-            List<string> abns;
-            lock (reader)
-            {
-                abns = ExtractAbns(reader);
-            }
+            var abns = WithReader(bytes, ExtractAbns);
 
             var page = PageEvidence.From(result.Detection);
             string? expectedAbn = result.Detection.HeaderFields.FirstOrDefault(f => f.Field == HeaderField.SupplierAbn)?.Value
@@ -154,18 +143,16 @@ namespace DocumentExtraction.Server.Services
             if (!TryDecodePdf(request?.File, out var bytes, out _))
                 return new DemoExtractRegionResponse();
 
-            var reader = GetCachedReader(bytes);
-            string text;
-            lock (reader)
+            string? text = WithReader(bytes, reader =>
             {
-                if (request!.PageIndex < 0 || request.PageIndex >= reader.GetPageCount())
-                    return new DemoExtractRegionResponse();
+                if (request!.PageIndex < 0 || request.PageIndex >= reader.GetPageCount()) return null;
 
                 var rect = new RectangleF(request.X, request.Y, request.Width, request.Height);
-                text = reader.GetTextFromPage(request.PageIndex, rect) ?? string.Empty;
-            }
+                return reader.GetTextFromPage(request.PageIndex, rect) ?? string.Empty;
+            });
+            if (text == null) return new DemoExtractRegionResponse();
 
-            var (keywords, value) = MappingTextSlicer.Slice(text, request.SectionType);
+            var (keywords, value) = MappingTextSlicer.Slice(text, request!.SectionType);
             return new DemoExtractRegionResponse
             {
                 Text = text,
@@ -174,21 +161,47 @@ namespace DocumentExtraction.Server.Services
             };
         }
 
-        private IPdfTextReader GetCachedReader(byte[] bytes)
+        private sealed class CachedReader
+        {
+            public required IPdfTextReader Reader { get; init; }
+            public bool Closed { get; set; }
+        }
+
+        /// <summary>
+        /// Runs <paramref name="read"/> on the document's reader, one caller at a time. The cache may drop a reader at any
+        /// moment, and drops a new one at once when it is full: closing waits for the lock, so never while it is being read.
+        /// </summary>
+        private T WithReader<T>(byte[] bytes, Func<IPdfTextReader, T> read)
         {
             string key = "demo:pdfreader:" + Convert.ToHexString(SHA256.HashData(bytes));
-            if (_cache.TryGetValue(key, out IPdfTextReader? cached) && cached != null)
-                return cached;
+            if (_cache.TryGetValue(key, out CachedReader? cached) && cached != null)
+            {
+                lock (cached)
+                {
+                    if (!cached.Closed) return read(cached.Reader);
+                }
+            }
 
-            IPdfTextReader reader = PdfReaders.Open(bytes, AutoExtraction.ReaderOptions);
+            var entry = new CachedReader { Reader = PdfReaders.Open(bytes, AutoExtraction.ReaderOptions) };
             var options = new MemoryCacheEntryOptions
             {
                 SlidingExpiration = ReaderCacheTtl,
                 Size = 1,
             };
-            options.RegisterPostEvictionCallback((_, value, _, _) => (value as IDisposable)?.Dispose());
-            _cache.Set(key, reader, options);
-            return reader;
+            options.RegisterPostEvictionCallback((_, value, _, _) =>
+            {
+                var dropped = (CachedReader)value!;
+                lock (dropped)
+                {
+                    dropped.Closed = true;
+                    (dropped.Reader as IDisposable)?.Dispose();
+                }
+            });
+            lock (entry)
+            {
+                _cache.Set(key, entry, options);
+                return read(entry.Reader);
+            }
         }
 
         private static List<string> ExtractAbns(IPdfTextReader reader)
