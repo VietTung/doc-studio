@@ -121,8 +121,6 @@ namespace DocumentExtraction.Processing.Pipeline
             int? invoiceId = request.InvoiceId;
             string structuredInvoice = string.Empty;
             string rawInvoice = string.Empty;
-            string v1DataInvoice = string.Empty;
-            bool isProcessingWithV1Data = false;
             Invoice? structured_invoice = null;
             Invoice? raw_invoice = null;
             var fileNameWithOutExtension = Path.GetFileNameWithoutExtension(fullFileName);
@@ -142,23 +140,13 @@ namespace DocumentExtraction.Processing.Pipeline
                 {
                     _logger.LogError("Email attachment not found for file {FileName}", fullFileName);
                 }
-                if (emailAttachment?.ProcessingState == ApplicationConstant.ProcessingStateType.QueuedToV1Extraction)
-                {
-                    //This task entered the queue after being queued to V1 extraction
-                    //-> flag isProcessingWithV1Data to true then continue
-                    isProcessingWithV1Data = true;
-                }
             }
             using (JsonDocument document = JsonDocument.Parse(json))
             {
-                // Internal extraction (saved template / auto-extract) has its own property; the AI and V1 keys are
-                // looked up as before, outside it.
+                // Internal extraction (saved template / auto-extract) has its own property; the AI keys are looked up
+                // outside it.
                 if (TemplateExtractionEnvelope.TryRead(document.RootElement, out var content)) internalExtraction = content;
                 var outside = internalExtraction == null ? document.RootElement : WithoutInternal(document.RootElement);
-                if (TryFindPropertyRecursive(outside, "V1ExtractionResponse", out var v1DataInvoiceElement))
-                {
-                    v1DataInvoice = GetElementAsJsonString(v1DataInvoiceElement);
-                }
                 if (TryFindPropertyRecursive(outside, "structured_invoice", out var structuredInvoiceElement))
                 {
                     structuredInvoice = GetElementAsJsonString(structuredInvoiceElement);
@@ -175,8 +163,8 @@ namespace DocumentExtraction.Processing.Pipeline
                     rawInvoice = json; // Fallback to the original JSON if no raw_invoice is found
                 }
             }
-            // Which result is processed: the V1 response when it came back, else the AI result, else the internal extraction.
-            bool useInternal = internalExtraction is { Invoices.Count: > 0 } && string.IsNullOrEmpty(v1DataInvoice) && !hasAiResult;
+            // Which result is processed: the AI result when there is one, else the internal extraction.
+            bool useInternal = internalExtraction is { Invoices.Count: > 0 } && !hasAiResult;
             if (useInternal)
             {
                 extractionSource = internalExtraction!.Source;
@@ -184,41 +172,6 @@ namespace DocumentExtraction.Processing.Pipeline
                 foreach (var warning in internalExtraction.Warnings)
                 {
                     operationLog.AppendWarning(warning);
-                }
-            }
-            IEnumerable<Invoice> v1_raw_invoices = Enumerable.Empty<Invoice>();
-
-            IEnumerable<Invoice> v1_structured_invoices = Enumerable.Empty<Invoice>();
-            //Only trying to deserialize V1 data and convert to Invoice object if it exists - Will decide how to use this later
-            if (!string.IsNullOrEmpty(v1DataInvoice))
-            {
-                try
-                {
-                    var v1Data = JsonSerializer.Deserialize<V1InvoiceWrapper>(v1DataInvoice, new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    });
-                    if (v1Data?.raw_invoice?.Count() > 0)
-                    {
-                        v1_raw_invoices = v1Data.raw_invoice.Select(x => new Invoice(x)).ToList();
-                    }
-                    if (v1Data?.structured_invoice?.Count() > 0)
-                    {
-                        v1_structured_invoices = v1Data.structured_invoice.Select(x => new Invoice(x)).ToList();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "An error occurred while deserializing V1ExtractionResponse.");
-                    v1DataInvoice = string.Empty; // Reset if deserialization fails
-                }
-            }
-            else
-            {
-                //if v1DataInvoice is empty but isProcessingWithV1Data is true--> log as error for now
-                if (isProcessingWithV1Data)
-                {
-                    _logger.LogError("V1ExtractionResponse is empty but email attachment {FileName} is marked as QueuedToV1Extraction.", fullFileName);
                 }
             }
 
@@ -234,21 +187,11 @@ namespace DocumentExtraction.Processing.Pipeline
                     return new ProcessingOutcome { Stop = ProcessingStop.NoAbn };
                 }
             }
-            // V1 is an external system: a test run never routes to it (its effects record what production would do).
-            else if (_options.InPipeline && _options.RouteAndPersist && _options.Run != ProcessingRun.TestRun)
-            {
-                var isProcessThroughV1 = await _data.IsProcessedThroughV1Async(abns);
-                if (isProcessThroughV1)
-                {
-                    await _effects.QueueToV1Async(fullFileName);
-                    return new ProcessingOutcome { Stop = ProcessingStop.RoutedToV1 };
-                }
-            }
             Invoice? processedInvoice = null;
             var structuredFieldMappers = await _data.GetFieldMappersAsync(new List<string>() { "default" });
             // The internal extraction is already in the V3 shape, with its line-item tax flags: no mapping, no raw retry.
             structured_invoice = useInternal ? internalExtraction!.Invoices[0].ToInvoice()
-                : GetInvoiceFromExtractResult(v1_structured_invoices, structuredInvoice, structuredFieldMappers, operationLog);
+                : ConvertJsonToInvoice(structuredInvoice, structuredFieldMappers, operationLog);
             if (structured_invoice != null)
             {
                 structured_invoice.IsProcessedUsingRawExtraction = false;
@@ -258,7 +201,7 @@ namespace DocumentExtraction.Processing.Pipeline
                     if ((Math.Abs(processedInvoice.RoundingAmount) > 1.0 || FailedStatuses.Contains(processedInvoice.ProcessStatus)) && _options.RetryWithRawData && !useInternal)
                     {
                         var rawFieldMappers = await _data.GetFieldMappersAsync(abns);
-                        raw_invoice = GetInvoiceFromExtractResult(v1_raw_invoices, rawInvoice, rawFieldMappers, operationLog);
+                        raw_invoice = ConvertJsonToInvoice(rawInvoice, rawFieldMappers, operationLog);
                         if (raw_invoice != null)
                         {
                             raw_invoice.IsProcessedUsingRawExtraction = true;
@@ -325,18 +268,11 @@ namespace DocumentExtraction.Processing.Pipeline
                         else if (processed && Math.Abs(processedInvoice.RoundingAmount) <= 1)
                         {
                             await _effects.ExportAsync(invoiceId.Value);
-                            await _effects.SetStatusAsync(fullFileName, (isProcessingWithV1Data ? ApplicationConstant.ProcessingStateType.ProcessedInV1 : ApplicationConstant.ProcessingStateType.Completed));
+                            await _effects.SetStatusAsync(fullFileName, ApplicationConstant.ProcessingStateType.Completed);
                         }
                         else
                         {
-                            if (isProcessingWithV1Data)
-                            {
-                                await _effects.SetStatusAsync(fullFileName, ApplicationConstant.ProcessingStateType.RequiredIntervention);
-                            }
-                            else
-                            {
-                                await _effects.QueueToV1Async(fullFileName);
-                            }
+                            await _effects.SetStatusAsync(fullFileName, ApplicationConstant.ProcessingStateType.RequiredIntervention);
                         }
                     }
 
@@ -436,7 +372,7 @@ namespace DocumentExtraction.Processing.Pipeline
         /// The supplier for an invoice: the one supplier matching its ABNs; among several, the one with its bank account,
         /// else the one with its supplier name, else the first. (Moved from the processing function's SupplierHelper.)
         /// When the invoice's own ABNs match no supplier, its <see cref="InvoiceDB.SupplierABN"/> and the ABNs the document
-        /// was read with (<paramref name="documentAbns"/>) are tried: an invoice built from V1-shaped data (V1, a saved
+        /// was read with (<paramref name="documentAbns"/>) are tried: an invoice built from the engine's own reading (a saved
         /// template, auto-extract) has no <see cref="Invoice.Abns"/>, only <c>SupplierABN</c> (fixed 2026-10-16).
         /// </summary>
         private async Task<Supplier?> GetSupplierForInvoice(Invoice invoice, IEnumerable<string> documentAbns, LogHelper logBuilder)
@@ -720,12 +656,6 @@ namespace DocumentExtraction.Processing.Pipeline
             return output;
         }
 
-        private Invoice? GetInvoiceFromExtractResult(IEnumerable<Invoice> v1Invoices, string v3InvoiceJson, IEnumerable<SupplierFieldMapper> supplierFieldMappers, LogHelper operationLog)
-        {
-            var v3Invoice = ConvertJsonToInvoice(v3InvoiceJson, supplierFieldMappers, operationLog);
-            return v1Invoices.FirstOrDefault() ?? v3Invoice;
-        }
-
         private Invoice? ConvertJsonToInvoice(string jsonString, IEnumerable<SupplierFieldMapper> supplierFieldMappers, LogHelper operationLog)
         {
             try
@@ -733,7 +663,7 @@ namespace DocumentExtraction.Processing.Pipeline
                 // Gated by config. "Legacy" = the greedy InvoiceMapper (unchanged). "Shadow" runs the
                 // assignment mapper alongside and writes the field-level divergences into the operation log (so they
                 // persist in Memo) while still returning the legacy result; "Assigner" switches to the assignment mapper.
-                var mappingOptions = MappingOptions.FromConfig(_options.MappingMode);
+                var mappingOptions = MappingOptions.FromConfig(_options.MappingMode, culture: _options.Culture);
                 return InvoiceMappingRunner.Map(jsonString, supplierFieldMappers, mappingOptions, operationLog);
             }
             catch (Exception ex)
@@ -744,7 +674,7 @@ namespace DocumentExtraction.Processing.Pipeline
             }
         }
 
-        /// <summary>The blob without its <c>internal_extraction</c> property, so key searches see only the AI and V1 data.</summary>
+        /// <summary>The blob without its <c>internal_extraction</c> property, so key searches see only the AI data.</summary>
         private static JsonElement WithoutInternal(JsonElement root)
         {
             var node = System.Text.Json.Nodes.JsonNode.Parse(root.GetRawText())!.AsObject();

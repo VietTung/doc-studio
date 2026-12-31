@@ -346,15 +346,6 @@ namespace DocumentExtraction.Pdf.Common
         {
             public const int V3_UPLOADED = -1; //V3Uploaded
             public const int V3_PROCESSED = -2; //V3Processed
-            public const int V1_IN_QUEUE = 0;
-            public const int V1_PROCESSED = 1;
-            public const int V1_SENT_FAILED = 8;
-            public const int V1_SENT = 9;
-            public const int V1_EXTRACT_FAILED = 5;
-            public const int V1_SEND_QUEUED = 14;
-            public const int V1_FAILED_EXPIRED = 15;
-            public const int V1_FAILED_DUPLICATED = 16;
-            public const int V1_FAILED_IMAGE = 17;
             public const int V2_UPLOADED = 20;
             public const int V2_IN_QUEUE_EXTRACTION = 21;
             public const int V2_BEING_EXTRACTED = 22;
@@ -375,11 +366,6 @@ namespace DocumentExtraction.Pdf.Common
 
         public enum INVOICE_FILE_STATUS_NAME
         {
-            Queued = INVOICE_FILE_STATUS.V1_IN_QUEUE,
-            Processed = INVOICE_FILE_STATUS.V1_PROCESSED,
-            V1Sent = INVOICE_FILE_STATUS.V1_SENT,
-            V1SendQueued = INVOICE_FILE_STATUS.V1_SEND_QUEUED,
-            V1FailedExpired = INVOICE_FILE_STATUS.V1_FAILED_EXPIRED,
             Uploaded = INVOICE_FILE_STATUS.V2_UPLOADED,
             ExtractionQueued = INVOICE_FILE_STATUS.V2_IN_QUEUE_EXTRACTION,
             Extracting = INVOICE_FILE_STATUS.V2_BEING_EXTRACTED,

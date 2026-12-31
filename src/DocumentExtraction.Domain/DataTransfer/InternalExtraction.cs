@@ -11,8 +11,8 @@ namespace DocumentExtraction.Domain.DataTransfer
     /// <c>internal_extraction</c> property. Property namesfollow
     /// <see cref="Invoice"/> / <see cref="LineItem"/>, so <see cref="ToInvoice"/> is a copy.
     /// <para>
-    /// Not the V1/CTB shape (<c>InvoiceCTB</c>/<c>InvoiceDetail</c>, <c>V1ExtractionResponse</c>): those are for data
-    /// exchanged with V1 and CTB, and cannot carry the line-item tax flags or special tax.
+    /// Not <c>InvoiceCTB</c>/<c>InvoiceDetail</c>, the PDF engine's native output: those cannot carry the line-item tax
+    /// flags or special tax.
     /// </para>
     /// </summary>
     public sealed class ExtractedInvoice
@@ -154,7 +154,7 @@ namespace DocumentExtraction.Domain.DataTransfer
         /// </summary>
         public static SpecialTaxHandover SpecialTaxMode { get; set; } = SpecialTaxHandover.AddedOnly;
 
-        /// <summary>The invoice processing works on. Mirrors <c>new Invoice(InvoiceCTB)</c> except for what that shape loses.</summary>
+        /// <summary>The invoice processing works on.</summary>
         public Invoice ToInvoice() => ToInvoice(false);
 
         /// <param name="asRead">true: every line keeps its special-tax flag as extraction read it (to show it: the

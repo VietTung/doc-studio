@@ -51,6 +51,10 @@ namespace DocumentExtraction.Pdf.Core
         public List<RectangleF> ExtractedRegions { get; set; }
 
         private CultureInfo? _cultureInfo = null;
+
+        /// <summary>The culture the caller set, or null: unlike <see cref="CultureInfo"/>, never the server's own.</summary>
+        protected CultureInfo? RegionCulture => _cultureInfo;
+
         public CultureInfo CultureInfo
         {
             get { return _cultureInfo ?? CultureInfo.CurrentCulture; }

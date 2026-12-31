@@ -116,9 +116,6 @@ namespace DocumentExtraction.Domain.Shared.DataTransfer
         public bool? IsAiExtracted { get; set; }
 
         [DataMember]
-        public int ProcessedThrough { get; set; }
-
-        [DataMember]
         public IList<InvoiceDetail> InvoiceDetails { get; set; } = new List<InvoiceDetail>();
 
         [DataMember]

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Globalization;
 namespace DocumentExtraction.Domain.Shared.Helpers
@@ -13,124 +14,137 @@ namespace DocumentExtraction.Domain.Shared.Helpers
         public static string FORMAT_NUMERIC_YEAR_MONTH_DAY_NO_SYMBOL = "yyyyMMdd";
         public static string IR_SERVER_TIMEZONE_ID = "AUS Eastern Standard Time"; //TimeZoneInfo z in TimeZoneInfo.GetSystemTimeZones()
 
-        public static DateTime ParseDateFromString(string datestr, DateTime defaultValue)
+        /// <summary>Two-digit years are 2000 to 2099: "26" is 2026, "50" is 2050.</summary>
+        private const int TwoDigitYearMax = 2099;
+
+        private const RegexOptions Ignore = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        private static readonly Regex DateLabel = new(@"^.*?dated?\b", Ignore | RegexOptions.Singleline);
+        // Only after a digit, so "August", "Monday" and "Saturday" keep their letters.
+        private static readonly Regex OrdinalSuffix = new(@"(?<=\d)(st|nd|rd|th)\b", Ignore);
+        private static readonly Regex TimeOfDay = new(@"(?<=\d)(T|,?\s+)\d{1,2}:\d{2}.*$", Ignore);
+        private static readonly Regex Dashes = new("[\u2010-\u2015\u2212]");
+        private static readonly Regex Sept = new(@"\bsept\b\.?", Ignore);
+        private static readonly Regex LatinWord = new("[a-z]{3,}", Ignore);
+
+        /// <summary>
+        /// Tried last, when neither the region nor the invariant culture reads the date. Day before month, since the
+        /// invariant culture has already tried month before day.
+        /// </summary>
+        private static readonly string[] CommonFormats =
         {
-            datestr = datestr.Replace("th", "").Replace("st", "").Replace("rd", "").Replace("nd", ""); //remove th st rd
-            datestr = datestr.ToLower();
-            //Migration from V1 - probably to unify the date format
-            datestr = datestr.Replace("august", "xxx_aug");
-            datestr = datestr.Replace("monday", "xxx_mon");
-            datestr = datestr.Replace("saturday", "xxx_sat");
-            datestr = datestr.Replace("sunday", "xxx_sun");
+            "d/M/yyyy", "d-M-yyyy", "d.M.yyyy", "d M yyyy", "d/M/yy", "d-M-yy", "d.M.yy", "d M yy",
+            "yyyy/M/d", "yyyy-M-d", "yyyy.M.d", "yyyy'\u5e74'M'\u6708'd'\u65e5'",
+            "dMMMyyyy", "dMMMMyyyy", "MMMdyyyy", "yyyyMMMd", "d MMMM, yyyy", "yyyy, MMMM d", "yyyy, MMM d", "yyyy,MMM-d",
+        };
 
-            datestr = datestr.Replace("xxx_aug", "august");
-            datestr = datestr.Replace("xxx_mon", "monday");
-            datestr = datestr.Replace("xxx_sat", "saturday");
-            datestr = datestr.Replace("xxx_sun", "sunday");
+        /// <summary>
+        /// Reads a printed date. The first reading that works wins:
+        /// <list type="number">
+        /// <item>the region's own order (<paramref name="culture"/>): 03/04/2026 is 3 April in Australia, 4 March in the US;</item>
+        /// <item>the invariant culture (ISO, English month names, month before day);</item>
+        /// <item>common formats (<see cref="CommonFormats"/>), so 13/04/2026 is still read for a month-first region.</item>
+        /// </list>
+        /// A label ("Date:"), an ordinal ("3rd") and a time of day are ignored; the date is taken as printed, never moved to
+        /// another time zone. Text without a day, a month and a year is not a date: the missing part is not guessed.
+        /// </summary>
+        /// <param name="culture">The document's region; null goes straight to the invariant culture.</param>
+        public static bool TryParseDate(string? text, CultureInfo? culture, out DateOnly date)
+        {
+            date = default;
+            if (string.IsNullOrWhiteSpace(text)) return false;
 
-            DateTime result;
+            string unlabelled = DateLabel.Replace(text, string.Empty, 1);
+            if (unlabelled.Any(char.IsDigit)) text = unlabelled;
 
-            if (string.IsNullOrWhiteSpace(datestr))
-                return defaultValue;
-
-            //remove spare characters such as 'Date' or ':'
-            datestr = datestr.Replace("date", string.Empty);
-
-            if (string.IsNullOrEmpty(datestr))
-                return defaultValue;
-
-            datestr = datestr.Trim(new char[] { ' ', ':', '.', '#', '-', '_' });
-            if (string.IsNullOrEmpty(datestr))
-                return defaultValue;
-
-            string[] strs = datestr.Split(new string[] { "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (string s in strs)
+            foreach (string line in text.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                string str = s;
-                str = str.Trim();
-                str = str.Replace('-', ' ').Replace('−', ' ').Replace('‐', ' ').Replace('.', ' ');
-
-                CultureInfo info = new CultureInfo("en-AU");
-                info.Calendar.TwoDigitYearMax = 2099;
-
-                if (DateTime.TryParse(str, info, DateTimeStyles.AllowInnerWhite, out result))
-                    return result;
-
-                info = new CultureInfo("en-US");
-                info.Calendar.TwoDigitYearMax = 2099;
-
-                if (DateTime.TryParse(str, info, DateTimeStyles.AllowInnerWhite, out result))
-                {
-                    if (result.Year < 2010 || result.Year > DateTime.Now.Year)
-                    {
-                        return new DateTime(DateTime.Now.Year, result.Month, result.Day);
-                    }
-                    else
-                    {
-                        return result;
-                    }
-                }
+                if (TryParseLine(Clean(line), culture, out date)) return true;
             }
-            return defaultValue;
+            return false;
         }
 
-        public static bool TryParseDateFromString(string datestr, out DateTime outVal)
+        /// <summary>True for text with a day, a month and a year, in any region's form and language ("3. Mai 2026").</summary>
+        public static bool LooksLikeDate(string? text) =>
+            TryParseDate(text, null, out _) || (!string.IsNullOrWhiteSpace(text) && HasDayMonthAndYear(Clean(text)));
+
+        /// <summary><see cref="TryParseDate"/> for callers that keep a default; Australian order without a culture.</summary>
+        public static DateTime ParseDateFromString(string datestr, DateTime defaultValue, CultureInfo? culture = null) =>
+            TryParseDateFromString(datestr, out DateTime result, culture) ? result : defaultValue;
+
+        /// <summary><see cref="TryParseDate"/> as a <see cref="DateTime"/>; Australian order without a culture.</summary>
+        public static bool TryParseDateFromString(string datestr, out DateTime outVal, CultureInfo? culture = null)
         {
-            outVal = DateTime.Now;
+            bool read = TryParseDate(datestr, culture ?? CultureInfo.GetCultureInfo("en-AU"), out DateOnly date);
+            outVal = read ? date.ToDateTime(TimeOnly.MinValue) : DateTime.Now;
+            return read;
+        }
 
-            datestr = datestr.Replace("th", "").Replace("st", "").Replace("rd", "").Replace("nd", ""); //remove th st rd
+        private static string Clean(string line)
+        {
+            line = Dashes.Replace(line, "-");
+            line = OrdinalSuffix.Replace(line, string.Empty);
+            line = TimeOfDay.Replace(line, string.Empty);
+            line = Sept.Replace(line, "September");
+            return string.Join(' ', line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim(' ', ':', '.', ',', '#', '-', '_');
+        }
 
-            //defaultValue = DateTime.Today;
-            DateTime result;
+        private static bool TryParseLine(string line, CultureInfo? culture, out DateOnly date)
+        {
+            date = default;
+            var cultures = new List<CultureInfo> { CultureInfo.InvariantCulture };
+            // A year-first region reads "3-Apr-26" as 26 April 2003. An English month name isn't in that region's own
+            // form, so the invariant culture goes first there.
+            bool yearFirst = culture != null && DateOrder(culture)[0] == 'y';
+            if (culture != null) cultures.Insert(yearFirst && LatinWord.IsMatch(line) ? 1 : 0, culture);
 
-            if (string.IsNullOrWhiteSpace(datestr))
-                return false;
+            if (line.All(char.IsAsciiDigit)) return TryParseDigits(line, cultures, out date);
+            if (!HasDayMonthAndYear(line)) return false;
 
-            //remove spare characters such as 'Date' or ':'
-            string keyword = "date";
-            int index = datestr.IndexOf(keyword, StringComparison.CurrentCultureIgnoreCase);
-            if (index >= 0)
-                datestr = datestr.Substring(index + keyword.Length);
-
-            if (string.IsNullOrEmpty(datestr))
-                return false;
-
-            datestr = datestr.Trim(new char[] { ' ', ':' });
-            if (string.IsNullOrEmpty(datestr))
-                return false;
-
-            string[] strs = datestr.Split(new string[] { "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries);
-
-
-
-            foreach (string s in strs)
+            foreach (CultureInfo each in cultures)
             {
-
-                string str = s;
-                str = str.Trim();
-                str = str.Replace('-', ' ').Replace('−', ' ').Replace('.', ' ');
-
-                CultureInfo info = new CultureInfo("en-AU");
-                info.Calendar.TwoDigitYearMax = 2099;
-
-                if (DateTime.TryParse(str, info, DateTimeStyles.AllowInnerWhite, out result))
-                {
-                    outVal = result;
-                    return true;
-                }
-
-
-                info = new CultureInfo("en-US");
-                info.Calendar.TwoDigitYearMax = 2099;
-
-                if (DateTime.TryParse(str, info, DateTimeStyles.AllowInnerWhite, out result))
-                {
-                    outVal = result;
-                    return true;
-                }
+                if (DateOnly.TryParse(line, WithTwoDigitYears(each), DateTimeStyles.AllowWhiteSpaces, out date) && IsPlausible(date)) return true;
             }
-
+            if (DateOnly.TryParseExact(line, CommonFormats, WithTwoDigitYears(CultureInfo.InvariantCulture), DateTimeStyles.AllowWhiteSpaces, out date) && IsPlausible(date)) return true;
+            date = default;
             return false;
+        }
+
+        // "20260403" can only be year-first; "030426" and "03042026" follow the same order as a date with separators.
+        private static bool TryParseDigits(string digits, List<CultureInfo> cultures, out DateOnly date)
+        {
+            date = default;
+            if (digits.Length is not (6 or 8)) return false;
+            string year = digits.Length == 8 ? "yyyy" : "yy";
+            var formats = cultures.Select(DateOrder).Append("dMy").Append("yMd")
+                .Select(order => string.Concat(order.Select(part => part switch { 'd' => "dd", 'M' => "MM", _ => year })));
+            if (digits.Length == 8) formats = formats.Prepend("yyyyMMdd");
+            foreach (string format in formats)
+            {
+                if (DateOnly.TryParseExact(digits, format, WithTwoDigitYears(CultureInfo.InvariantCulture), DateTimeStyles.None, out date) && IsPlausible(date)) return true;
+            }
+            date = default;
+            return false;
+        }
+
+        // .NET fills in a missing year with this year and a missing day with the 1st.
+        private static bool HasDayMonthAndYear(string line)
+        {
+            int numbers = Regex.Matches(line, @"\d+").Count;
+            return numbers == 3 || (numbers == 2 && line.Any(char.IsLetter));
+        }
+
+        private static bool IsPlausible(DateOnly date) => date.Year is >= 1900 and <= 2100;
+
+        /// <summary>The order the culture writes a short date in: "dMy", "Mdy" or "yMd".</summary>
+        private static string DateOrder(CultureInfo culture) =>
+            string.Concat(culture.DateTimeFormat.ShortDatePattern.Where(c => c is 'd' or 'M' or 'y').Distinct());
+
+        private static CultureInfo WithTwoDigitYears(CultureInfo culture)
+        {
+            var copy = (CultureInfo)culture.Clone();
+            if (copy.DateTimeFormat.Calendar is GregorianCalendar)
+                copy.DateTimeFormat.Calendar = new GregorianCalendar { TwoDigitYearMax = TwoDigitYearMax };
+            return copy;
         }
 
         public static DateTime GetFollowingMonthDueDate(DateTime currentDate, int duedateDay)

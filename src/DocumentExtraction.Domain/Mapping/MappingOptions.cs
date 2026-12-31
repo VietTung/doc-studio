@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace DocumentExtraction.Domain.Mapping
 {
     /// <summary>How the invoice mapping entry point (<see cref="InvoiceMappingRunner"/>) resolves extraction JSON to a
@@ -28,6 +30,9 @@ namespace DocumentExtraction.Domain.Mapping
         /// <summary>Enable the opt-in Jaro-Winkler fuzzy fallback in the assignment path (off by default).</summary>
         public bool EnableFuzzy { get; init; }
 
+        /// <summary>The document's region, whose date order is tried first (03/04/2026). Null: the invariant culture, month first.</summary>
+        public CultureInfo? Culture { get; init; }
+
         /// <summary>Legacy-only mapping (the safe default).</summary>
         public static readonly MappingOptions Legacy = new();
 
@@ -35,13 +40,14 @@ namespace DocumentExtraction.Domain.Mapping
         /// Parses a configured mode string into options. Case-insensitive; a null / empty / unrecognised value falls
         /// back to <see cref="MappingMode.Shadow"/>.
         /// </summary>
-        public static MappingOptions FromConfig(string? mode, bool enableFuzzy = false)
+        public static MappingOptions FromConfig(string? mode, bool enableFuzzy = false, CultureInfo? culture = null)
             => new MappingOptions
             {
                 Mode = Enum.TryParse<MappingMode>(mode, ignoreCase: true, out var parsed)
                     ? parsed
                     : MappingMode.Shadow,
-                EnableFuzzy = enableFuzzy
+                EnableFuzzy = enableFuzzy,
+                Culture = culture
             };
     }
 }

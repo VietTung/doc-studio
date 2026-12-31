@@ -55,37 +55,9 @@ namespace DocumentExtraction.Domain.Shared.Helpers
             return null;
         }
 
-        public static DateOnly ConvertToDate(string dateString)
-        {
-            if (string.IsNullOrWhiteSpace(dateString))
-            {
-                return default;
-            }
-
-            var th = new TimezoneHelper();
-
-            if (DateOnly.TryParseExact(dateString, th.formats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var dateOnly))
-            {
-                return dateOnly;
-            }
-
-            if (DateTime.TryParseExact(dateString, th.formats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeLocal, out var dateTime))
-            {
-                return DateOnly.FromDateTime(dateTime);
-            }
-
-            if (DateOnly.TryParse(dateString, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out dateOnly))
-            {
-                return dateOnly;
-            }
-
-            if (DateTime.TryParse(dateString, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeLocal, out dateTime))
-            {
-                return DateOnly.FromDateTime(dateTime);
-            }
-
-            return default;
-        }
+        /// <summary>The printed date, read the way <paramref name="culture"/> writes dates; default when it isn't one. See <see cref="DateTimeHelper.TryParseDate"/>.</summary>
+        public static DateOnly ConvertToDate(string dateString, CultureInfo? culture = null) =>
+            DateTimeHelper.TryParseDate(dateString, culture, out DateOnly date) ? date : default;
 
         #region Implementation
 

@@ -43,25 +43,6 @@ namespace DocumentExtraction.Domain.DataTransfer
     }
 
     /// <summary>
-    /// Result of pulling a supplier's template + source PDF from the legacy V1 API (the editor's
-    /// "Fetch data from V1" recovery action, used when the migration into the V3 blob layout failed).
-    /// </summary>
-    public class TemplateFetchV1Response
-    {
-        public bool IsSuccess { get; set; }
-        public string? Info { get; set; }
-
-        /// <summary>Mapping template as JSON (converted from the V1 template XML); null when V1 has none.</summary>
-        public JsonNode? Template { get; set; }
-
-        /// <summary>
-        /// Source PDF as base64; null when V1 has no PDF for this supplier. Loaded into the editor as
-        /// a local/unsaved upload — the "Upload PDF on save" toggle governs whether it is persisted.
-        /// </summary>
-        public string? Attachment { get; set; }
-    }
-
-    /// <summary>
     /// Request for real-time text extraction of a drawn boundary, used by the mapping UI to
     /// preview what the engine will read for a region. Coordinates are PDF points (bottom-left
     /// origin), matching the stored template regions. Text-based PDFs only (no OCR).
@@ -169,57 +150,6 @@ namespace DocumentExtraction.Domain.DataTransfer
         public double TotalAmount { get; set; }
 
         public List<TestExtractLineItemDto> LineItems { get; set; } = new();
-    }
-
-    /// <summary>
-    /// Summary of a bulk "backfill from V1" run over InvoiceTemplate (docType=INVOICE) entries.
-    /// For each entry missing its source PDF or still holding a default/unmapped template, the
-    /// process pulls the template + PDF from the legacy V1 API and saves whatever V1 returned
-    /// (the batch equivalent of the editor's "Fetch data from V1" → Save). Local/maintenance use.
-    /// See <c>TemplateService.BackfillFromV1Async</c>.
-    /// </summary>
-    public class TemplateBackfillResponse
-    {
-        /// <summary>True when the run only reported eligibility (nothing fetched or saved).</summary>
-        public bool DryRun { get; set; }
-
-        /// <summary>Number of docType=INVOICE entries examined.</summary>
-        public int Scanned { get; set; }
-
-        /// <summary>Number of entries found to need a backfill (missing PDF or default template).</summary>
-        public int Eligible { get; set; }
-
-        /// <summary>Templates written from V1 (non-dry-run).</summary>
-        public int TemplatesSaved { get; set; }
-
-        /// <summary>Attachment sets replaced with a V1 PDF (non-dry-run).</summary>
-        public int AttachmentsSaved { get; set; }
-
-        /// <summary>Entries left untouched (already complete, or V1 had nothing).</summary>
-        public int Skipped { get; set; }
-
-        /// <summary>Entries that errored during load/fetch/save.</summary>
-        public int Failed { get; set; }
-
-        /// <summary>Per-entry outcomes.</summary>
-        public List<TemplateBackfillItemResult> Items { get; set; } = new();
-    }
-
-    /// <summary>Per-entry outcome of a <see cref="TemplateBackfillResponse"/> run.</summary>
-    public class TemplateBackfillItemResult
-    {
-        public string Abn { get; set; } = string.Empty;
-        public int Mutant { get; set; }
-        public string? DocType { get; set; }
-
-        /// <summary>Why the entry was (not) eligible, e.g. "no-attachment; default-template".</summary>
-        public string? Reason { get; set; }
-
-        /// <summary>What happened: skipped-ok | would-backfill | backfilled | v1-empty | failed.</summary>
-        public string Action { get; set; } = string.Empty;
-
-        /// <summary>Extra detail (what was saved, the V1 info string, or an error message).</summary>
-        public string? Detail { get; set; }
     }
 
     /// <summary>Web-renderable line item (mapped from InvoiceDetail).</summary>

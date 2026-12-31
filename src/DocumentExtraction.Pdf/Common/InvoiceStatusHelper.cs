@@ -9,12 +9,12 @@ namespace DocumentExtraction.Pdf.Common
 {
     public static class InvoiceStatusHelper
     {
-        public static int GetFailInvocieStatus(string error, bool isFromV1 = false)
+        public static int GetFailInvocieStatus(string error)
         {
-            int processedResult = isFromV1 ? ApplicationConstant.INVOICE_FILE_STATUS.V1_SENT_FAILED : ApplicationConstant.INVOICE_FILE_STATUS.V2_FAILED_SEND;
+            int processedResult = ApplicationConstant.INVOICE_FILE_STATUS.V2_FAILED_SEND;
             if (TextHelper.IsDatabaseExpiredError(error))
             {
-                processedResult = isFromV1 ? ApplicationConstant.INVOICE_FILE_STATUS.V1_FAILED_EXPIRED :  ApplicationConstant.INVOICE_FILE_STATUS.V2_FAILED_EXPIRED;
+                processedResult = ApplicationConstant.INVOICE_FILE_STATUS.V2_FAILED_EXPIRED;
             }
             if (TextHelper.IsNoABN(error))
             {
@@ -22,7 +22,7 @@ namespace DocumentExtraction.Pdf.Common
             }
             else if (TextHelper.IsDuplicateInvoiceNumberError(error))
             {
-                processedResult = isFromV1 ? ApplicationConstant.INVOICE_FILE_STATUS.V1_FAILED_DUPLICATED : ApplicationConstant.INVOICE_FILE_STATUS.V2_FAILED_DUPLICATE;
+                processedResult = ApplicationConstant.INVOICE_FILE_STATUS.V2_FAILED_DUPLICATE;
             }
             return processedResult;
         }

@@ -1390,7 +1390,7 @@ text = extractor.GetTextFromPage(pageIndex, rect);
                     try
                     {
                         text = InvoiceFunction.GetMatchedText(text, section);
-                        result = DateHelper.ParseDateFromString(text, defaultValue);
+                        result = DateHelper.ParseDateFromString(text, defaultValue, this.RegionCulture);
                         this.ExtractedRegions.Add(section.ExtractedRegion);
 
                         return result;
@@ -1448,7 +1448,7 @@ text = extractor.GetTextFromPage(pageIndex, rect);
             }
 
             datestring = InvoiceFunction.GetMatchedText(datestring, section);
-            var returnDate = DateHelper.ParseDateFromString(datestring, defaultValue);
+            var returnDate = DateHelper.ParseDateFromString(datestring, defaultValue, this.RegionCulture);
 
             if (returnDate.Year < 2010 || returnDate.Year > DateTime.Now.Year)
             {

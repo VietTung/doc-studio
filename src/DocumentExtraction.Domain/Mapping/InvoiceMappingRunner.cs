@@ -26,12 +26,12 @@ namespace DocumentExtraction.Domain.Mapping
             switch (options.Mode)
             {
                 case MappingMode.Assigner:
-                    return AssignmentInvoiceMapper.From(jsonString, supplierFieldMappers, options.EnableFuzzy);
+                    return AssignmentInvoiceMapper.From(jsonString, supplierFieldMappers, options.EnableFuzzy, culture: options.Culture);
 
                 case MappingMode.Shadow:
                     var mappers = supplierFieldMappers as IReadOnlyList<SupplierFieldMapper> ?? supplierFieldMappers.ToList();
-                    Invoice legacy = InvoiceMapper.From(jsonString, mappers);
-                    Invoice assigner = AssignmentInvoiceMapper.From(jsonString, mappers, options.EnableFuzzy);
+                    Invoice legacy = InvoiceMapper.From(jsonString, mappers, options.Culture);
+                    Invoice assigner = AssignmentInvoiceMapper.From(jsonString, mappers, options.EnableFuzzy, culture: options.Culture);
                     if (log != null)
                     {
                         using (log.BeginScope("Mapping shadow comparison (legacy vs assigner)"))
@@ -42,7 +42,7 @@ namespace DocumentExtraction.Domain.Mapping
                     return legacy; // shadow returns the legacy result - zero behaviour change
 
                 default:
-                    return InvoiceMapper.From(jsonString, supplierFieldMappers);
+                    return InvoiceMapper.From(jsonString, supplierFieldMappers, options.Culture);
             }
         }
     }

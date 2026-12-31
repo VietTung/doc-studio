@@ -18,7 +18,7 @@ namespace DocumentExtraction.Pdf.Template
         public List<RectangleF> ExtractedRegions { get; set; }
 
         /// <summary>
-        /// Each extracted line's tax and special-tax (WET) cells as printed, by the line's <c>UID</c>: what the V1-shaped
+        /// Each extracted line's tax and special-tax (WET) cells as printed, by the line's <c>UID</c>: what the engine's
         /// <c>InvoiceDetail</c> can't carry (it keeps only a computed tax amount). Read by internal extraction to set the
         /// line's tax flags.
         /// </summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using DocumentExtraction.Domain.Shared.DataTransfer;
 using DocumentExtraction.Domain.Shared.Helpers;
@@ -19,6 +20,10 @@ namespace DocumentExtraction.Domain.Mapping
     public class InvoiceMapper
     {
         private readonly Invoice _invoice = new();
+        private readonly CultureInfo? _culture;
+
+        /// <param name="culture">The document's region, for the order of its dates.</param>
+        public InvoiceMapper(CultureInfo? culture = null) => _culture = culture;
 
         // Per-instance mutable copies sourced from the single-source-of-truth FieldSpecCatalog, so the per-supplier
         // clear/add below mutates only this instance's lists, never the shared catalogue.
@@ -51,8 +56,8 @@ namespace DocumentExtraction.Domain.Mapping
             => From(jsonString, Array.Empty<SupplierFieldMapper>());
 
         /// <summary>Maps an extraction JSON document to a domain <see cref="Invoice"/> using supplier overrides.</summary>
-        public static Invoice From(string jsonString, IEnumerable<SupplierFieldMapper> supplierFieldMappers)
-            => new InvoiceMapper().Map(jsonString, supplierFieldMappers);
+        public static Invoice From(string jsonString, IEnumerable<SupplierFieldMapper> supplierFieldMappers, CultureInfo? culture = null)
+            => new InvoiceMapper(culture).Map(jsonString, supplierFieldMappers);
 
         public Invoice Map(string jsonString, IEnumerable<SupplierFieldMapper> supplierFieldMappers)
         {
@@ -273,7 +278,7 @@ namespace DocumentExtraction.Domain.Mapping
                 var dateString = rootProperty.Value.GetString();
                 if (!string.IsNullOrEmpty(dateString))
                 {
-                    var convertedDate = TimezoneHelper.ConvertToDate(dateString);
+                    var convertedDate = TimezoneHelper.ConvertToDate(dateString, _culture);
                     if (convertedDate != default)
                     {
                         _invoice.InvoiceDate = convertedDate;
@@ -289,7 +294,7 @@ namespace DocumentExtraction.Domain.Mapping
                 var dueDateString = rootProperty.Value.GetString();
                 if (!string.IsNullOrEmpty(dueDateString))
                 {
-                    var convertedDueDate = TimezoneHelper.ConvertToDate(dueDateString);
+                    var convertedDueDate = TimezoneHelper.ConvertToDate(dueDateString, _culture);
                     // Only set on a successful parse; leaving it unset lets Invoice.DueDate fall back to InvoiceDate.
                     if (convertedDueDate != default)
                     {

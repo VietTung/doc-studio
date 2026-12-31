@@ -102,35 +102,6 @@ namespace DocumentExtraction.Domain.Entities
             return (byte)ApplicationConstant.FEE_TAX_TYPE.UNDEFINED;
         }
 
-        public Invoice(InvoiceCTB v1Invoice)
-        {
-            //Invoice identification data
-            LineItems = v1Invoice.InvoiceDetails.Select(lineItem => new LineItem(lineItem)).ToList();
-            InvoiceDate = v1Invoice.InvoiceDate;
-            DueDate = v1Invoice.PromisedDate;
-            SupplierABN = v1Invoice.SupplierABN ?? string.Empty;
-            SupplierName = v1Invoice.SupplierName;
-            InvoiceNumber = v1Invoice.InvoiceNumber ?? string.Empty;
-            ReferenceNumber = v1Invoice.ReferenceNumber;
-            OrderReferenceNumber = v1Invoice.OrderReferenceNumber;
-            //Numerical data
-            TotalAmount = v1Invoice.TotalAmount;
-            TotalDiscount = v1Invoice.TotalDiscount;
-            TotalTax = v1Invoice.TotalTax;
-            SubTotal = v1Invoice.TotalLines;
-            Freight = v1Invoice.TaxExclusiveFreight;
-            FreightTaxType = GetTaxType(v1Invoice.TaxExclusiveFreight, v1Invoice.TaxInclusiveFreight);
-            DecimalPoint = v1Invoice.DecimalPoint ?? twoDecimalPlaces;
-            DecimalPointQuantity = v1Invoice.DecimalPointQuantity ?? threeDecimalPlaces;
-            DecimalPointUnitPrice = v1Invoice.DecimalPointUnitPrice ?? threeDecimalPlaces;
-            DecimalPointDiscount = v1Invoice.DecimalPointDiscount ?? threeDecimalPlaces;
-            DecimalPointSubtotal = v1Invoice.DecimalPointSubtotal ?? twoDecimalPlaces;
-            DecimalPointTax = v1Invoice.DecimalPointTax ?? threeDecimalPlaces;
-            IsTaxInclusive = v1Invoice.IsTaxInclusive;
-
-        }
-
-
         public Invoice()
         {
             LineItems = new List<LineItem>();

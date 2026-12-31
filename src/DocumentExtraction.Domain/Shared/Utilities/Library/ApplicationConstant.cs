@@ -58,7 +58,6 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
 
         public static class INVOICE_DATA_SOURCE
         {
-            public const byte V1 = 1;
             public const byte V2 = 2;
             public const byte VNext = 3;
         }
@@ -331,7 +330,6 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
             public const string CTB = "ctb";
             public const string AI_EXTRACTION = "aiextraction";
             public const string AZURE_FUNC = "azurefunc";
-            public const string V1_API = "irv1api";
             public const string API = "api";
             public const string DEFAULT = "default";
 
@@ -354,8 +352,6 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
 
         public static class INVOICE_FILE_STATUS
         {
-            public const int V1_IN_QUEUE = 0;
-            public const int V1_PROCESSED = 1;
             public const int V2_UPLOADED = 20;
             public const int V2_IN_QUEUE_EXTRACTION = 21;
             public const int V2_BEING_EXTRACTED = 22;
@@ -376,8 +372,6 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
 
         public enum INVOICE_FILE_STATUS_NAME
         {
-            Queued = INVOICE_FILE_STATUS.V1_IN_QUEUE,
-            Processed = INVOICE_FILE_STATUS.V1_PROCESSED,
             Uploaded = INVOICE_FILE_STATUS.V2_UPLOADED,
             ExtractionQueued = INVOICE_FILE_STATUS.V2_IN_QUEUE_EXTRACTION,
             Extracting = INVOICE_FILE_STATUS.V2_BEING_EXTRACTED,
@@ -477,11 +471,6 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
         {
             public const string INVOICE = "INVOICE";
             public const string RECEIPT = "RECEIPT";
-        }
-        public enum ProcessedThrough
-        {
-            IRVLegacy = 0,
-            IRVNext = 1
         }
         public static class DATATYPE
         {
@@ -725,8 +714,6 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
             CorruptedAttachment = 11,
             NoSupplierFound = 12,
             Statement = 13, // unsure if this status is required may be once the statements are handeled this will be depricated
-            QueuedToV1Extraction = 14, // queued to v1 extraction flow
-            ProcessedInV1 = 15, // processed in v1 extraction flow
         }
         #endregion
 

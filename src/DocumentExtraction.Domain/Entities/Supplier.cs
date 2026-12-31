@@ -29,8 +29,7 @@ namespace DocumentExtraction.Domain.Entities
         public string ContactEmail { get; set; }
         public DateTime LastSearchTime { get; set; }
         public bool ReadAbnFromImage { get; set; }
-        public bool IsProcessThroughV1 { get; set; }
-        public Supplier(int supplierId, string supplierName, string supplierABN, string sendEmail, string bankAccount, string memo, bool isActive, DateTime createdTime, DateTime updateTime, bool isCheckBeforeSending, string keyWord, int? taxPercentage, string country, string address, string state, string contactName, string contactNumber, string contactEmail, DateTime lastSearchTime, bool readAbnFromImage, bool isProcessThroughV1)
+        public Supplier(int supplierId, string supplierName, string supplierABN, string sendEmail, string bankAccount, string memo, bool isActive, DateTime createdTime, DateTime updateTime, bool isCheckBeforeSending, string keyWord, int? taxPercentage, string country, string address, string state, string contactName, string contactNumber, string contactEmail, DateTime lastSearchTime, bool readAbnFromImage)
         {
             SupplierId = supplierId;
             SupplierName = supplierName;
@@ -52,7 +51,6 @@ namespace DocumentExtraction.Domain.Entities
             ContactEmail = contactEmail;
             LastSearchTime = lastSearchTime;
             ReadAbnFromImage = readAbnFromImage;
-            IsProcessThroughV1 = isProcessThroughV1;
         }
     }
 }

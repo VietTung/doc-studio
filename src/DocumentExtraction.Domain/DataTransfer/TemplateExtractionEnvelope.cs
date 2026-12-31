@@ -11,11 +11,8 @@ namespace DocumentExtraction.Domain.DataTransfer
     /// { "internal_extraction": { "source": "template" | "auto_extract", "warnings": [...], "selection": {...},
     ///                            "invoices": [ ExtractedInvoice, ... ] } }
     /// </code>
-    /// The blob has other writers, whose keys this never uses: the AI writes <c>raw_invoice</c> / <c>structured_invoice</c>,
-    /// and the V1 service adds <c>V1ExtractionResponse</c> when an attachment came back from V1. Processing takes, in
-    /// order: V1's response, then the AI's result, then this (see <c>InvoiceProcessor</c>).
-    /// <para>Until 2026-10-17 the internal result was written in the V1 shape, nested under its own
-    /// <c>V1ExtractionResponse</c>, which lost the line-item tax flags and special tax and collided with V1's key.</para>
+    /// The AI writes to the same blob under its own keys, <c>raw_invoice</c> / <c>structured_invoice</c>, which this never
+    /// uses. Processing takes the AI's result when there is one, else this (see <c>InvoiceProcessor</c>).
     /// </summary>
     public static class TemplateExtractionEnvelope
     {

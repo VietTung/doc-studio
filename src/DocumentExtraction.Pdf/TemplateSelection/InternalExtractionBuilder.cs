@@ -6,7 +6,7 @@ using DocumentExtraction.Domain.Shared.DataTransfer;
 namespace DocumentExtraction.Pdf.TemplateSelection
 {
     /// <summary>
-    /// The engine's result (V1-shaped <see cref="InvoiceCTB"/>, its native output) as the internal extraction shape,
+    /// The engine's result (<see cref="InvoiceCTB"/>, its native output) as the internal extraction shape,
     /// <see cref="ExtractedInvoice"/>: the same figures, plus each line's tax flags read from its tax and WET cells
     /// (<see cref="LineTaxCells"/>) with the rules the AI path uses.
     /// </summary>
@@ -71,7 +71,7 @@ namespace DocumentExtraction.Pdf.TemplateSelection
                         line.LineTotalText = c.LineTotal;
                         line.PrintedLineTotal = LineItemTableDetector.ParseNumber(c.LineTotal);
                     }
-                    // The one flag the V1 shape has, when something set it and the line has no cells to read instead.
+                    // The one flag the native output has, when something set it and the line has no cells to read instead.
                     if (detail.IsGSTFree && (c is null or { Tax: null, SpecialTax: null, Discount: null })) line.HasTax = false;
                     line.ReadDiscountKind();
                     invoice.LineItems.Add(line);

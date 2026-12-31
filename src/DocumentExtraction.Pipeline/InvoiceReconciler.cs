@@ -35,6 +35,7 @@ namespace DocumentExtraction.Pipeline
                 UseDefaultProcessors = true,
                 RetryWithRawData = true,
                 MappingMode = "Assigner",
+                Culture = region.Culture,
                 AcceptedConfidence = AcceptedConfidence,
             },
             _logger);
@@ -51,7 +52,6 @@ namespace DocumentExtraction.Pipeline
             }
 
             public Task<EmailAttachment?> GetAttachmentAsync(string attachmentId) => Task.FromResult<EmailAttachment?>(null);
-            public Task<bool> IsProcessedThroughV1Async(IEnumerable<string> abns) => Task.FromResult(false);
             public Task<IEnumerable<SupplierFieldMapper>> GetFieldMappersAsync(IEnumerable<string> keys) =>
                 Task.FromResult<IEnumerable<SupplierFieldMapper>>(Array.Empty<SupplierFieldMapper>());
 
@@ -76,8 +76,7 @@ namespace DocumentExtraction.Pipeline
                     contactNumber: string.Empty,
                     contactEmail: string.Empty,
                     lastSearchTime: DateTime.UtcNow,
-                    readAbnFromImage: false,
-                    isProcessThroughV1: false));
+                    readAbnFromImage: false));
 
             public Task<IEnumerable<CoreProcessor>?> GetCoreProcessorsAsync(string keyName) =>
                 Task.FromResult<IEnumerable<CoreProcessor>?>(null);

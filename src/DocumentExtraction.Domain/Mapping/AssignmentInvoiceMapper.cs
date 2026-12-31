@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using DocumentExtraction.Domain.DataTransfer;
 using DocumentExtraction.Domain.Entities;
@@ -40,12 +41,16 @@ namespace DocumentExtraction.Domain.Mapping
         };
 
         private readonly Invoice _invoice = new();
+        private readonly CultureInfo? _culture;
+
+        /// <param name="culture">The document's region, for the order of its dates.</param>
+        public AssignmentInvoiceMapper(CultureInfo? culture = null) => _culture = culture;
 
         public static Invoice From(string jsonString, bool enableFuzzy = false, LogHelper? log = null)
             => From(jsonString, Array.Empty<SupplierFieldMapper>(), enableFuzzy, log);
 
-        public static Invoice From(string jsonString, IEnumerable<SupplierFieldMapper> supplierFieldMappers, bool enableFuzzy = false, LogHelper? log = null)
-            => new AssignmentInvoiceMapper().Map(jsonString, supplierFieldMappers, enableFuzzy, log);
+        public static Invoice From(string jsonString, IEnumerable<SupplierFieldMapper> supplierFieldMappers, bool enableFuzzy = false, LogHelper? log = null, CultureInfo? culture = null)
+            => new AssignmentInvoiceMapper(culture).Map(jsonString, supplierFieldMappers, enableFuzzy, log);
 
         /// <param name="log">
         /// Optional match-report sink. When supplied, the summary and per-line column→field grades (match strength,
@@ -230,14 +235,14 @@ namespace DocumentExtraction.Domain.Mapping
         private void ApplyInvoiceDate(string? rawValue)
         {
             if (string.IsNullOrEmpty(rawValue)) return;
-            DateOnly convertedDate = TimezoneHelper.ConvertToDate(rawValue);
+            DateOnly convertedDate = TimezoneHelper.ConvertToDate(rawValue, _culture);
             _invoice.InvoiceDate = convertedDate != default ? convertedDate : DateOnly.MinValue;
         }
 
         private void ApplyDueDate(string? rawValue)
         {
             if (string.IsNullOrEmpty(rawValue)) return;
-            DateOnly convertedDate = TimezoneHelper.ConvertToDate(rawValue);
+            DateOnly convertedDate = TimezoneHelper.ConvertToDate(rawValue, _culture);
             // Only set on a successful parse; leaving it unset lets Invoice.DueDate fall back to InvoiceDate.
             if (convertedDate != default)
             {

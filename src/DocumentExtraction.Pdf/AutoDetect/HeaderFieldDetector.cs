@@ -326,6 +326,8 @@ namespace DocumentExtraction.Pdf.AutoDetect
         private static string? DateValue(FieldSpec spec, List<LineItemTableDetector.Cell> run, string text)
         {
             if (!DateStart.IsMatch(run[0].Text.TrimStart(':', '#', '.', '-', ' '))) return null;
+            // First: the pattern below would take "26-04-03" out of "2026-04-03", which reads as 26 April 2003.
+            if (YearFirstDate.Match(text) is { Success: true } y) return $"{y.Groups[1].Value}-{y.Groups[2].Value}-{y.Groups[3].Value}";
             if (spec.Validate(text) is { IsAccepted: true } m && m.ExtractedValue.Length >= 6) return m.ExtractedValue;
             return WrittenDate(text);
         }
@@ -336,6 +338,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
         private const string MonthName = @"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?";
         private static readonly Regex DayMonthYear = new(@"\b(\d{1,2})(?:st|nd|rd|th)?[\s\-]+(" + MonthName + @")[\s,\-]+(\d{4}|\d{2})\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex MonthDayYear = new(@"\b(" + MonthName + @")\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex YearFirstDate = new(@"\b((?:19|20)\d{2})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)", RegexOptions.Compiled);
         private static readonly Regex DottedDate = new(@"\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b", RegexOptions.Compiled);
 
         private static string? WrittenDate(string text)

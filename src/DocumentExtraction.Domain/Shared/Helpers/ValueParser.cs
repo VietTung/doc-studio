@@ -62,13 +62,12 @@ namespace DocumentExtraction.Domain.Shared.Helpers
 
         public static DateTime? ConvertToDatetime(string input, List<RegexPattern>? regexpatterns = null, CultureInfo? culture = null)
         {
-            CultureInfo cultureInfo = culture ?? CultureInfo.InvariantCulture;
             if (string.IsNullOrWhiteSpace(input))
             {
                 return null;
             }
 
-            if (DateTimeHelper.TryParseDateFromString(input, out DateTime result))
+            if (DateTimeHelper.TryParseDateFromString(input, out DateTime result, culture))
             {
                 return result;
             }

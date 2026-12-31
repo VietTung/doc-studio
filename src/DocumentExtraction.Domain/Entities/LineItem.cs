@@ -55,25 +55,6 @@ namespace DocumentExtraction.Domain.Entities
             Indicators = new List<string>();
         }
 
-        public LineItem(InvoiceDetail v1LineItem)
-        {
-            BrandName = v1LineItem.BrandName;
-            Discount = v1LineItem.DiscountPercentage;
-            UnitPriceTaxExclusive = v1LineItem.TaxExclusiveUnitPrice;
-            UnitPriceTaxInclusive = v1LineItem.TaxInclusiveUnitPrice;
-            UnitPrice = v1LineItem.TaxExclusiveUnitPrice;
-            UnitOfMeasure = v1LineItem.Unit;
-            HasTax = !v1LineItem.IsGSTFree;
-            HasSpecialTax = false; // Default to false, can be set based on specific conditions
-            LineTotal = v1LineItem.SubTotal;
-            Tax = v1LineItem.TaxBasisAmount;
-            Quantity = v1LineItem.Quantity;
-            Description = v1LineItem.Description;
-            ProductCode = v1LineItem.ItemNumber;
-            LineTotalTaxExclusive = v1LineItem.TaxExclusiveTotal;
-            LineTotalTaxInclusive = v1LineItem.TaxInclusiveTotal;
-        }
-
         public LineItem(LineItem lineItem)
             : this(
                 lineItem.InvoiceId,

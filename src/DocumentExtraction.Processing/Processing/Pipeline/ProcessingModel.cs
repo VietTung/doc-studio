@@ -1,3 +1,4 @@
+using System.Globalization;
 using DocumentExtraction.Domain.Entities;
 
 namespace DocumentExtraction.Processing.Pipeline
@@ -10,13 +11,13 @@ namespace DocumentExtraction.Processing.Pipeline
 
         /// <summary>
         /// A batch test from the playground (plan W5, on the test queues): the production flow, with statuses and the
-        /// invoice saved, but never V1 routing (an external system); its effects decline export and the other production
-        /// side effects (the processing function's <c>TestRunEffects</c>).
+        /// invoice saved; its effects decline export and the other production side effects (the processing function's
+        /// <c>TestRunEffects</c>).
         /// </summary>
         TestRun,
 
         /// <summary>
-        /// The single-PDF test. Carries on without an ABN, never routes to V1 and never saves, exports or queues
+        /// The single-PDF test. Carries on without an ABN and never saves, exports or queues
         /// anything, so it can be run on any invoice at any time.
         /// </summary>
         Playground,
@@ -28,7 +29,7 @@ namespace DocumentExtraction.Processing.Pipeline
         public ProcessingRun Run { get; init; } = ProcessingRun.Production;
 
         /// <summary>
-        /// Production and test runs only: check V1 routing first, and save, export or hand the invoice to V1 at the end.
+        /// Production and test runs only: save the invoice at the end, and export it or mark it for a person to check.
         /// Until 2026-10-16 this was <c>#if !DEBUG</c>: on in Release builds, off in Debug builds.
         /// </summary>
         public bool RouteAndPersist { get; init; }
@@ -41,6 +42,9 @@ namespace DocumentExtraction.Processing.Pipeline
 
         /// <summary>The mapping mode: Legacy, Shadow or Assigner (InvoiceMappingMode).</summary>
         public string? MappingMode { get; init; }
+
+        /// <summary>The document's region: how dates in extraction JSON from another tool are read. Null: the invariant culture, month first.</summary>
+        public CultureInfo? Culture { get; init; }
 
         /// <summary>
         /// The confidence an auto-processed invoice (a default core processor, none saved for the supplier) needs to be
@@ -93,8 +97,6 @@ namespace DocumentExtraction.Processing.Pipeline
         None,
         /// <summary>No ABN in the extraction (production and test runs).</summary>
         NoAbn,
-        /// <summary>The supplier is processed by V1; the attachment was handed over.</summary>
-        RoutedToV1,
         /// <summary>The extraction JSON couldn't be mapped to an invoice.</summary>
         NotMapped,
     }

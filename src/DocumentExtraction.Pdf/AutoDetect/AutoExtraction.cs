@@ -8,6 +8,7 @@ using DocumentExtraction.Pdf.Template.CustomisedExtractors;
 using DocumentExtraction.Pdf.TemplateSelection;
 using DocumentExtraction.Domain.DataTransfer;
 using DocumentExtraction.Domain.Shared.DataTransfer;
+using DocumentExtraction.Domain.Shared.Helpers;
 
 namespace DocumentExtraction.Pdf.AutoDetect
 {
@@ -128,7 +129,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
             if (!detection.FoundTable)
                 return new AutoExtractResult(detection, AutoExtractSource.None, Array.Empty<InvoiceCTB>(), "No line-items table was found, so there is nothing to extract.");
 
-            var (fromDetector, detectorCells) = FromDetector(detection);
+            var (fromDetector, detectorCells) = FromDetector(detection, culture);
             int detectorLines = PricedLines(fromDetector);
             int engineLines = 0;
 
@@ -231,7 +232,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
         private static void FillDates(IEnumerable<InvoiceCTB> invoices, AutoDetectResult detection, CultureInfo culture)
         {
             DateOnly? Detected(HeaderField f) =>
-                DateTime.TryParse(detection.HeaderFields.FirstOrDefault(x => x.Field == f)?.Value, culture, DateTimeStyles.None, out var d) ? DateOnly.FromDateTime(d) : null;
+                DateTimeHelper.TryParseDate(detection.HeaderFields.FirstOrDefault(x => x.Field == f)?.Value, culture, out var d) ? d : null;
             var date = Detected(HeaderField.InvoiceDate);
             var due = Detected(HeaderField.DueDate);
             var today = DateOnly.FromDateTime(DateTime.Today);
@@ -283,7 +284,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
         private static bool Near(double a, double b) => Math.Abs(a - b) <= 0.05;
 
         /// <summary>An invoice built from the detector's rows and header fields, for when the engine returns nothing.</summary>
-        private static (InvoiceCTB Invoice, Dictionary<Guid, LineTaxCells> Cells) FromDetector(AutoDetectResult detection)
+        private static (InvoiceCTB Invoice, Dictionary<Guid, LineTaxCells> Cells) FromDetector(AutoDetectResult detection, CultureInfo? culture = null)
         {
             var table = detection.Table!;
             string Header(HeaderField f) => detection.HeaderFields.FirstOrDefault(x => x.Field == f)?.Value ?? string.Empty;
@@ -353,11 +354,12 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 ImageFilePath = detection.PageIndex.ToString(CultureInfo.InvariantCulture),
                 InvoiceDetails = details,
             };
-            if (DateTime.TryParse(Header(HeaderField.InvoiceDate), CultureInfo.GetCultureInfo("en-AU"), DateTimeStyles.None, out var date))
-                invoice.InvoiceDate = DateOnly.FromDateTime(date);
+            culture ??= CultureInfo.GetCultureInfo("en-AU");
+            if (DateTimeHelper.TryParseDate(Header(HeaderField.InvoiceDate), culture, out var date))
+                invoice.InvoiceDate = date;
             // The engine's rule: no due date, or one before the invoice date, means the invoice date.
-            invoice.PromisedDate = DateTime.TryParse(Header(HeaderField.DueDate), CultureInfo.GetCultureInfo("en-AU"), DateTimeStyles.None, out var due)
-                && DateOnly.FromDateTime(due) >= invoice.InvoiceDate ? DateOnly.FromDateTime(due) : invoice.InvoiceDate;
+            invoice.PromisedDate = DateTimeHelper.TryParseDate(Header(HeaderField.DueDate), culture, out var due)
+                && due >= invoice.InvoiceDate ? due : invoice.InvoiceDate;
             return (invoice, cells);
         }
     }

@@ -1,3 +1,5 @@
+using DocumentExtraction.Domain.Shared.Helpers;
+
 namespace DocumentExtraction.Domain.Mapping
 {
     /// <summary>
@@ -89,6 +91,10 @@ namespace DocumentExtraction.Domain.Mapping
             }
 
             FieldMatch valueMatch = field.Validate(value);
+            // The date pattern takes few forms ("3 April 2026" and "03.04.2026" fail it). Checked here, not in the pattern:
+            // the PDF detector uses that one to tell invoice numbers from dates.
+            if (!valueMatch.IsAccepted && field.Format == FieldFormat.Date && DateTimeHelper.LooksLikeDate(value))
+                valueMatch = FieldMatch.Accepted(value!, value!, "Written date", confidence: 1.0);
             return new FieldGrade(field, column, value, match.Strength, match.Keyword, matchScore, valueMatch.Confidence, valueMatch);
         }
 
