@@ -48,6 +48,8 @@ namespace DocumentExtraction.Domain.Entities
         public double? SpecialTaxAmount { get; set; }
         public IList<string> Indicators { get; set; } = new List<string>();
         public bool ExcludeFromCalculations { get; set; } = false;
+        /// <summary>The line's figures as printed, kept while the strategies overwrite the others; null for a line that is not on the page.</summary>
+        public PrintedLine? Printed { get; set; }
         public LineItem()
         {
             Indicators = new List<string>();
@@ -107,6 +109,7 @@ namespace DocumentExtraction.Domain.Entities
             )
         {
             SpecialTaxAmount = lineItem.SpecialTaxAmount;
+            Printed = lineItem.Printed;
         }
 
         public LineItem(int invoiceId, long lineItemId, string? productCode, string? brandName, string? description, SectionDetail<double> sectionQuantity, double quantity, SectionDetail<double> sectionDiscount, double discount, double discountAmount, double unitPrice, double unitPriceTaxInclusive, double unitPriceTaxExclusive, double lineTotal, double lineTotalTaxInclusive, double lineTotalTaxExclusive, double tax, SectionDetail<double> sectionAdditionalFee, double additionalFees, double freight, string? unitOfMeasure, string? unitPack, string? category, IList<string> indicators, bool excludeFromCalculations, string? weightOrVolume, bool? hasTax, bool? hasSpecialTax, double specialTax, bool isAccurate)

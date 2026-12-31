@@ -2,13 +2,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using DocumentExtraction.Domain.Shared.Utilities.Library;
 
-namespace DocumentExtraction.Server.Services
+namespace DocumentExtraction.Pipeline
 {
     /// <summary>
-    /// The country, tax rate and culture a request is read and reconciled with: one answer for both steps. A country
+    /// The country, tax rate and culture a document is read and reconciled with: one answer for both steps. A country
     /// without rules here is <see cref="ApplicationConstant.COUNTRY_CODES.UNIVERSAL"/>, never Australia.
     /// </summary>
-    public sealed record DemoRegion(string CountryCode, int TaxRate, CultureInfo Culture)
+    public sealed record ProcessingRegion(string CountryCode, int TaxRate, CultureInfo Culture)
     {
         private static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -22,7 +22,7 @@ namespace DocumentExtraction.Server.Services
         };
 
         /// <param name="taxRate">The rate to use, 0 included; null takes the country's standard rate.</param>
-        public static bool TryResolve(string? country, int? taxRate, [NotNullWhen(true)] out DemoRegion? region, [NotNullWhen(false)] out string? error)
+        public static bool TryResolve(string? country, int? taxRate, [NotNullWhen(true)] out ProcessingRegion? region, [NotNullWhen(false)] out string? error)
         {
             region = null;
             error = null;
@@ -36,7 +36,7 @@ namespace DocumentExtraction.Server.Services
             if (Aliases.TryGetValue(code, out var alias)) code = alias;
             if (ApplicationConstant.COUNTRY_CULTURE_INFOS.TryGetValue(code, out var known))
             {
-                region = new DemoRegion(code, taxRate ?? (int)ApplicationConstant.DEFAULT_COUNTRY_TAX_RATE[known], known);
+                region = new ProcessingRegion(code, taxRate ?? (int)ApplicationConstant.DEFAULT_COUNTRY_TAX_RATE[known], known);
                 return true;
             }
 
@@ -52,11 +52,11 @@ namespace DocumentExtraction.Server.Services
                 error = $"No standard tax rate is known for country '{country}'. Send taxRate with it.";
                 return false;
             }
-            region = new DemoRegion(ApplicationConstant.COUNTRY_CODES.UNIVERSAL, rate, CultureInfo.GetCultureInfo(culture));
+            region = new ProcessingRegion(ApplicationConstant.COUNTRY_CODES.UNIVERSAL, rate, CultureInfo.GetCultureInfo(culture));
             return true;
         }
 
-        public static DemoRegion Resolve(string? country, int? taxRate) =>
+        public static ProcessingRegion Resolve(string? country, int? taxRate) =>
             TryResolve(country, taxRate, out var region, out var error) ? region : throw new ArgumentException(error);
     }
 }

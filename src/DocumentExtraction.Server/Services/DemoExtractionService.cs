@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using DocumentExtraction.Server.Models;
+using DocumentExtraction.Pipeline;
 using DocumentExtraction.Pdf.Abstractions;
 using DocumentExtraction.Pdf.AutoDetect;
 using DocumentExtraction.Pdf.TemplateSelection;
@@ -103,7 +104,7 @@ namespace DocumentExtraction.Server.Services
             if (!TryDecodePdf(request?.File, out var bytes, out var error))
                 return new DemoAutoExtractResponse { IsSuccess = false, Info = error };
 
-            var region = DemoRegion.Resolve(request!.Country, request.TaxRate);
+            var region = ProcessingRegion.Resolve(request!.Country, request.TaxRate);
             var result = AutoExtraction.Extract(bytes, region.TaxRate, region.Culture, cancellationToken: cancellationToken);
 
             var abns = WithReader(bytes, ExtractAbns);

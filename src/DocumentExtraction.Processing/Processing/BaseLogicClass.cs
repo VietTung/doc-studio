@@ -939,6 +939,7 @@ namespace DocumentExtraction.Processing
             CleanExtractData(data);
 
             data = InvoiceHelper.RoundWithExtractedTotal(data, actualTotalAmount, taxAmountBeforeDiscount, data.DecimalPoint);
+            LineAgreement.Mark(data, GetSpecialTaxMultiply());
             data.Confidence = GetRecalculateConfidence(data);
 
             //If the docType is Credit Note and the total amount is negative, "revert" all the document values

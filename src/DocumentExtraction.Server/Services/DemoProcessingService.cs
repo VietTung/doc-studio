@@ -1,53 +1,32 @@
 using DocumentExtraction.Server.Models;
+using DocumentExtraction.Pipeline;
 using DocumentExtraction.Processing;
 using DocumentExtraction.Processing.Pipeline;
 using DocumentExtraction.Domain.DataTransfer;
-using DocumentExtraction.Domain.Entities;
-using DocumentExtraction.Domain.Mapping;
 using DocumentExtraction.Domain.Reference;
-using DocumentExtraction.Domain.Shared.Utilities.Library;
 
 namespace DocumentExtraction.Server.Services
 {
-    /// <summary>
-    /// Stateless tax-reconciliation and confidence-scoring service for the demo.
-    /// Uses a synthetic in-memory supplier so arbitrary uploaded PDFs reconcile across all 6 core
-    /// tax strategies without requiring SQL Server or company supplier records.
-    /// </summary>
+    /// <summary>The studio's view of <see cref="InvoiceReconciler"/>: every strategy's attempt, or the scenarios the user set up.</summary>
     public sealed class DemoProcessingService
     {
-        private readonly ILogger<DemoProcessingService> _logger;
+        private readonly InvoiceReconciler _reconciler;
 
-        public DemoProcessingService(ILogger<DemoProcessingService> logger)
+        public DemoProcessingService(InvoiceReconciler reconciler)
         {
-            _logger = logger;
+            _reconciler = reconciler;
         }
 
         public async Task<DemoProcessResponse> ProcessAsync(DemoProcessRequest request)
         {
-            var region = DemoRegion.Resolve(request.Country, request.TaxRate);
-            var dataSource = new DemoProcessingDataSource(region.CountryCode, region.TaxRate);
-
-            var processor = new InvoiceProcessor(
-                dataSource,
-                NoProcessingEffects.Instance,
-                new ProcessingOptions
-                {
-                    Run = ProcessingRun.Playground,
-                    UseDefaultProcessors = true,
-                    RetryWithRawData = true,
-                    MappingMode = "Assigner",
-                    AcceptedConfidence = 1.0,
-                },
-                _logger);
-
+            var region = ProcessingRegion.Resolve(request.Country, request.TaxRate);
             string fileName = string.IsNullOrWhiteSpace(request.FileName) ? "demo-invoice.json" : request.FileName;
             string mode = request.Scenarios is { Count: > 0 } ? "scenarios" : "auto";
 
             var response = new DemoProcessResponse
             {
                 Mode = mode,
-                AcceptedConfidence = 1.0,
+                AcceptedConfidence = InvoiceReconciler.AcceptedConfidence,
             };
 
             var invoiceJsons = InvoiceProcessor.SplitInvoiceJsons(request.InvoiceJson);
@@ -64,18 +43,12 @@ namespace DocumentExtraction.Server.Services
                         Parameters = string.IsNullOrWhiteSpace(s.Parameters) ? null : s.Parameters,
                     });
 
-                    foreach (var scenario in await processor.ProcessScenariosAsync(fileName, invoiceJsons[index], scenarios))
+                    foreach (var scenario in await _reconciler.RunScenariosAsync(invoiceJsons[index], region, fileName, scenarios))
                         invoiceResult.Runs.Add(ToRun(scenario.ScenarioId, scenario.Label, scenario.CoreLogic, scenario.Outcome, fileName));
                 }
                 else
                 {
-                    var outcome = await processor.ProcessAsync(new ProcessingRequest
-                    {
-                        FileName = fileName,
-                        Json = invoiceJsons[index],
-                        Processors = InvoiceProcessor.AutoProcessors(),
-                        TryAll = true,
-                    });
+                    var outcome = await _reconciler.ReconcileAsync(invoiceJsons[index], region, fileName);
                     invoiceResult.Runs.Add(ToRun("auto", "Auto (6 core strategies)", null, outcome, fileName));
                 }
 
@@ -138,50 +111,5 @@ namespace DocumentExtraction.Server.Services
                 Log = a.Log,
             }).ToList(),
         };
-
-        /// <summary>In-memory data source that never hits SQL and synthesizes a generic supplier profile.</summary>
-        private sealed class DemoProcessingDataSource : IProcessingDataSource
-        {
-            private readonly string _country;
-            private readonly int _taxRate;
-
-            public DemoProcessingDataSource(string country, int taxRate)
-            {
-                _country = country;
-                _taxRate = taxRate;
-            }
-
-            public Task<EmailAttachment?> GetAttachmentAsync(string attachmentId) => Task.FromResult<EmailAttachment?>(null);
-            public Task<bool> IsProcessedThroughV1Async(IEnumerable<string> abns) => Task.FromResult(false);
-            public Task<IEnumerable<SupplierFieldMapper>> GetFieldMappersAsync(IEnumerable<string> keys) =>
-                Task.FromResult<IEnumerable<SupplierFieldMapper>>(Array.Empty<SupplierFieldMapper>());
-
-            public Task<Supplier?> GetSupplierAsync(string abn) =>
-                Task.FromResult<Supplier?>(new Supplier(
-                    supplierId: 0,
-                    supplierName: "Demo Session Supplier",
-                    supplierABN: string.IsNullOrWhiteSpace(abn) ? "DEMO" : abn,
-                    sendEmail: string.Empty,
-                    bankAccount: string.Empty,
-                    memo: string.Empty,
-                    isActive: true,
-                    createdTime: DateTime.UtcNow,
-                    updateTime: DateTime.UtcNow,
-                    isCheckBeforeSending: false,
-                    keyWord: string.Empty,
-                    taxPercentage: _taxRate,
-                    country: _country,
-                    address: string.Empty,
-                    state: string.Empty,
-                    contactName: string.Empty,
-                    contactNumber: string.Empty,
-                    contactEmail: string.Empty,
-                    lastSearchTime: DateTime.UtcNow,
-                    readAbnFromImage: false,
-                    isProcessThroughV1: false));
-
-            public Task<IEnumerable<CoreProcessor>?> GetCoreProcessorsAsync(string keyName) =>
-                Task.FromResult<IEnumerable<CoreProcessor>?>(null);
-        }
     }
 }

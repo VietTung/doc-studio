@@ -17,7 +17,7 @@ namespace DocumentExtraction.Tests.Evaluation
     /// False when a person has to look whatever is extracted: the printed figures contradict each other, or it is not a
     /// financial document.
     /// </param>
-    /// <param name="KnownFalseAccept">The finding (F13, F14, ...) that explains why this case is accepted wrongly today. F13: no check of quantity x price against the printed line total. F14: no printed total was read, and that counts as agreement.</param>
+    /// <param name="KnownFalseAccept">The finding (F1, F2, ...) that explains why this case is accepted wrongly today; null when none is known.</param>
     public sealed record EvaluationCase(string Name, string Country, int TaxRate, string Layout, byte[] Pdf, IReadOnlyList<TrueDocument> Documents,
         bool ShouldAccept = true, string? KnownFalseAccept = null);
 }

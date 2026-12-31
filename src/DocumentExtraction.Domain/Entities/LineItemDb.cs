@@ -47,6 +47,7 @@ namespace DocumentExtraction.Domain.Entities
             set => SectionAdditionalFee.Value = value;
         }
         public double LineTotal { get; set; }
+        /// <summary>False when the calculated line contradicts a figure printed on it (set by <c>LineAgreement</c>).</summary>
         public bool IsAccurate { get; set; } = true;
         public LineItemDb()
         {

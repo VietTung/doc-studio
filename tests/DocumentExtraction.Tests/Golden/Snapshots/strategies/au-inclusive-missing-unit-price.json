@@ -61,7 +61,7 @@
     },
     "TaxExclusiveForLiquorUsingBasePrice": {
       "succeeded": false,
-      "confidence": 0.68,
+      "confidence": 0.48,
       "rounding": 50.6,
       "subTotal": 104,
       "tax": 10.4,
@@ -89,7 +89,7 @@
           "totalInclusive": 4.4,
           "discount": 0,
           "tax": 0.4,
-          "accurate": true
+          "accurate": false
         }
       ]
     },

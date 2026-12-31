@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using DocumentExtraction.Pdf.TemplateSelection;
-using DocumentExtraction.Processing;
+using DocumentExtraction.Domain.Documents;
 using DocumentExtraction.Domain.DataTransfer;
 
 namespace DocumentExtraction.Server.Models

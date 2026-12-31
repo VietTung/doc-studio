@@ -108,6 +108,7 @@ namespace DocumentExtraction.Tests.Golden
             Quantity = quantity,
             UnitPriceTaxExclusive = unitPrice,
             LineTotal = lineTotal,
+            PrintedLineTotal = lineTotal,
             HasTax = hasTax,
         };
 

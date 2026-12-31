@@ -140,7 +140,7 @@
     },
     "TaxExclusiveForLiquorUsingBasePrice": {
       "succeeded": false,
-      "confidence": 0.71,
+      "confidence": 0.31,
       "rounding": -15.49,
       "subTotal": 60.25,
       "tax": 6.03,
@@ -157,7 +157,7 @@
           "totalInclusive": 9.9,
           "discount": 0,
           "tax": 0.9,
-          "accurate": true
+          "accurate": false
         },
         {
           "code": "B",
@@ -168,7 +168,7 @@
           "totalInclusive": 53.9,
           "discount": 0,
           "tax": 4.9,
-          "accurate": true
+          "accurate": false
         },
         {
           "code": "C",
@@ -179,7 +179,7 @@
           "totalInclusive": 2.47,
           "discount": 0,
           "tax": 0.225,
-          "accurate": true
+          "accurate": false
         }
       ]
     },

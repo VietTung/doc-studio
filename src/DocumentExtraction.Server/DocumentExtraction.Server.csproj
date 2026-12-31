@@ -16,6 +16,7 @@
     <ProjectReference Include="..\DocumentExtraction.Domain\DocumentExtraction.Domain.csproj" />
     <ProjectReference Include="..\DocumentExtraction.Pdf\DocumentExtraction.Pdf.csproj" />
     <ProjectReference Include="..\DocumentExtraction.Processing\DocumentExtraction.Processing.csproj" />
+    <ProjectReference Include="..\DocumentExtraction.Pipeline\DocumentExtraction.Pipeline.csproj" />
   </ItemGroup>
 
   <!-- Copy built SPA into wwwroot automatically when dist/ exists (skipped in pure API Docker builds if omitted). -->

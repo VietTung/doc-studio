@@ -95,7 +95,7 @@ namespace DocumentExtraction.Tests
             foreach (int o in offsets) pdf.Append(o.ToString("D10", CultureInfo.InvariantCulture)).Append(" 00000 n \n");
             pdf.Append("trailer\n<< /Size ").Append(objects.Length + 1).Append(" /Root 1 0 R >>\nstartxref\n")
                .Append(xref).Append("\n%%EOF\n");
-            return Encoding.ASCII.GetBytes(pdf.ToString());
+            return Encoding.Latin1.GetBytes(pdf.ToString()); // for the pound sign; one byte per character, as the offsets assume
         }
 
         /// <summary>Sample 1: Standard Tax-Exclusive wholesale invoice (10% GST added at footer).</summary>

@@ -232,6 +232,8 @@ namespace DocumentExtraction.Domain.DataTransfer
         public bool DiscountInPrice { get; set; }
         /// <summary>The printed line total, when the template or table has that column (the engine's own is recomputed).</summary>
         public string? LineTotalText { get; set; }
+        /// <summary><see cref="LineTotalText"/> as a number; null when it was not read.</summary>
+        public double? PrintedLineTotal { get; set; }
 
         /// <summary>
         /// How the discount sits on the line (2026-10-18; a 5% discount was once applied as $5).
@@ -421,6 +423,7 @@ namespace DocumentExtraction.Domain.DataTransfer
             LineTotalTaxExclusive = LineTotalTaxExclusive,
             LineTotalTaxInclusive = LineTotalTaxInclusive,
             Indicators = Indicators(),
+            Printed = new PrintedLine(Quantity, UnitPriceTaxExclusive != 0 ? UnitPriceTaxExclusive : UnitPriceTaxInclusive, PrintedLineTotal, !string.IsNullOrWhiteSpace(DiscountText)),
         };
 
         /// <summary>

@@ -66,7 +66,14 @@ namespace DocumentExtraction.Tests.Evaluation
             // Printed figures that contradict each other: never to be accepted.
             yield return One("au-misprinted-total", "AUS", 10, "misprint", new Doc("EVAL-0005", 150, 15, 265, A, B), shouldAccept: false);
             yield return One("au-misprinted-tax", "AUS", 10, "misprint", new Doc("EVAL-0006", 150, 40, 165, A, B), shouldAccept: false);
-            yield return One("au-misprinted-line", "AUS", 10, "misprint", new Doc("EVAL-0007", 140, 14, 154, A with { Total = 90 }, B), shouldAccept: false, knownFalseAccept: "F13");
+            yield return One("au-misprinted-line", "AUS", 10, "misprint", new Doc("EVAL-0007", 140, 14, 154, A with { Total = 90 }, B), shouldAccept: false);
+            // Contradictions the totals or the confidence alone would not show.
+            yield return One("au-misprinted-line-by-the-tax", "AUS", 10, "misprint", new Doc("EVAL-0013", 160, 16, 176, A with { Total = 110 }, B), shouldAccept: false);
+            var oneWrong = many.Select((item, i) => i == 3 ? item with { Total = item.Total + 10 } : item).ToArray();
+            yield return One("au-misprinted-line-of-many", "AUS", 10, "misprint", new Doc("EVAL-0014", 605, 60.50m, 665.50m, oneWrong), shouldAccept: false);
+            // 50 x 3.3333 with the price printed to the cent: correct, but 50 x 3.33 is not the printed total. Goes to review
+            // until the price is derived from the total here.
+            yield return One("au-rounded-price", "AUS", 10, "table", new Doc("EVAL-0015", 166.67m, 16.67m, 183.34m, A with { Quantity = 50, Price = 3.33m, Total = 166.67m }));
 
             // Several pages or documents in one file.
             var plain = Plain("EVAL-0008");
@@ -75,7 +82,7 @@ namespace DocumentExtraction.Tests.Evaluation
             yield return new("au-two-invoices", "AUS", 10, "multi-page", BuildA4Pages(Draw(plain), Draw(second)), new[] { plain.Truth, second.Truth });
             var longDoc = new Doc("EVAL-0010", 595, 59.50m, 654.50m, many);
             yield return new("au-table-over-two-pages", "AUS", 10, "multi-page",
-                BuildA4Pages(Draw(longDoc, 0, 8, totals: false), Draw(longDoc, 8, 6)), new[] { longDoc.Truth }, KnownFalseAccept: "F14");
+                BuildA4Pages(Draw(longDoc, 0, 8, totals: false), Draw(longDoc, 8, 6)), new[] { longDoc.Truth });
 
             // Other layouts.
             var transposed = Plain("EVAL-0011");
@@ -90,9 +97,9 @@ namespace DocumentExtraction.Tests.Evaluation
 
             // Other regions.
             yield return One("nz-15", "NZL", 15, "table", new Doc("EVAL-0101", 150, 22.50m, 172.50m, A, B) { TaxId = "GST No: 000-000-001" });
-            yield return One("uk-20", "UK", 20, "table", new Doc("EVAL-0102", 150, 30, 180, A, B) { Title = "INVOICE", TaxId = "VAT No: GB 000 0000 01", TaxLabel = "VAT:", Currency = "GBP " }, knownFalseAccept: "F14");
+            yield return One("uk-20", "UK", 20, "table", new Doc("EVAL-0102", 150, 30, 180, A, B) { Title = "INVOICE", TaxId = "VAT No: GB 000 0000 01", TaxLabel = "VAT:", Currency = "GBP " });
             yield return One("us-no-tax", "US", 0, "table", new Doc("EVAL-0103", 150, 0, 150, A, B) { Title = "INVOICE", TaxId = "", DateText = "10/14/2026", TaxLabel = "Sales Tax:" });
-            yield return One("sg-9", "SG", 9, "table", new Doc("EVAL-0104", 150, 13.50m, 163.50m, A, B) { TaxId = "GST Reg No: M0-0000001-0", Currency = "S$" }, knownFalseAccept: "F14");
+            yield return One("sg-9", "SG", 9, "table", new Doc("EVAL-0104", 150, 13.50m, 163.50m, A, B) { TaxId = "GST Reg No: M0-0000001-0", Currency = "S$" });
             yield return One("jp-10-english", "JPN", 10, "table",
                 new Doc("EVAL-0105", 15000, 1500, 16500, A with { Price = 1000, Total = 10000 }, B with { Price = 2500, Total = 5000 })
                 { Title = "INVOICE", TaxId = "Registration No: T0000000000001", TaxLabel = "Consumption Tax:", Currency = "JPY ", Format = "N0", DateText = "2026/10/14" });
@@ -101,7 +108,7 @@ namespace DocumentExtraction.Tests.Evaluation
                 { Title = "INVOICE", TaxId = "Registration No: T0000000000001", TaxLabel = "Consumption Tax:", Currency = "JPY ", Format = "N0", DateText = "2026/10/14" });
             yield return One("de-19-english", "DEU", 19, "table",
                 new Doc("EVAL-0107", 1500, 285, 1785, A with { Price = 100, Total = 1000 }, B with { Price = 250, Total = 500 })
-                { Title = "INVOICE", TaxId = "VAT ID: DE000000001", TaxLabel = "VAT:", Currency = "EUR ", DateText = "14.10.2026" }, knownFalseAccept: "F14");
+                { Title = "INVOICE", TaxId = "VAT ID: DE000000001", TaxLabel = "VAT:", Currency = "EUR ", DateText = "14.10.2026" });
             yield return One("de-19-german", "DEU", 19, "table",
                 new Doc("EVAL-0108", 1500, 285, 1785, A with { Price = 100, Total = 1000 }, B with { Price = 250, Total = 500 })
                 {

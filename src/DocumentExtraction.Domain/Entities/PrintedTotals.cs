@@ -1,5 +1,9 @@
 namespace DocumentExtraction.Domain.Entities
 {
+    /// <summary>One line's own figures as extraction read them. A quantity or price of 0 was not read; the total is null then.</summary>
+    /// <param name="HasDiscount">The line prints a discount. The engine also makes one up when a total is lower than quantity x price.</param>
+    public sealed record PrintedLine(double Quantity, double UnitPrice, double? LineTotal, bool HasDiscount);
+
     /// <summary>
     /// The invoice's own totals as extraction read them, kept unchanged while the strategies overwrite the invoice's
     /// figures with recalculated ones. A result is checked against these, never against itself. 0 means printed as zero

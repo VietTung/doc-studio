@@ -176,11 +176,24 @@ Confidence = 0.40 * LineItemsScore + 0.40 * TaxScore + 0.20 * RoundingScore
 
 | Component | Weight | Formula & Behavior |
 | --- | ---: | --- |
-| **Line Items** | **40%** | `accurateLines / totalLines` (`0` if no line items exist). **Current limitation:** no strategy marks a line as inaccurate yet, so any invoice with line items gets the full 40%. |
+| **Line Items** | **40%** | `accurateLines / totalLines` (`0` if no line items exist). A line is accurate when its calculated quantity, unit price and total agree with the ones printed on it, to 2 cents on the total. A figure that was not read contradicts nothing, and a discount counts only when the line prints one. |
 | **Tax Accuracy** | **40%** | `1 - min(|printedTax - calculatedTax| / max(|printedTax|, |calculatedTax|), 1)` - compares the tax printed on the document with the tax calculated from lines, freight and fees. Valid GST-free invoices (`0` vs `0`) receive full credit rather than `NaN`. |
 | **Rounding** | **20%** | `1 - min(|rounding|, 1)` - measures variance between recalculated grand total and printed total. Every **\$0.01** of rounding drift reduces total confidence by `0.002`; variance `>= \$1.00` scores `0` on this component. |
 
 In auto-processed runs, an invoice must satisfy `AcceptedConfidence` (default `1.00`) to clear without manual review.
+
+### Acceptance (`AcceptanceGate`)
+
+`/api/v1/documents/extract` accepts an invoice or credit note only when **all** of these hold; otherwise it goes to `ManualReview` with the reasons:
+
+1. A strategy reconciled it with a rounding under `1.00`.
+2. Processing confidence is at least `0.80`.
+3. The total printed on the page was read, and the reconciled total equals it. A total that could not be read is a failure, not an agreement.
+4. No line item seen on the page is missing.
+5. Every line agrees with the quantity, price and total printed on it. One wrong line is enough to send the document to review.
+6. A title says what the document is.
+
+Statements always go to review for now: their entries are not read yet. The studio UI does not show this decision yet.
 
 ---
 
@@ -190,7 +203,7 @@ In auto-processed runs, an invoice must satisfy `AcceptedConfidence` (default `1
 - **Runtime & Web API:** ASP.NET Core on `.NET 10.0` (`DocumentExtraction.Server`) with Swagger/OpenAPI (dev), configurable CORS, `X-Robots-Tag: noindex, nofollow` middleware, and per-IP fixed-window rate limiting.
 - **PDF Geometry Engine:** [`PdfOxide` `0.3.78`](https://www.nuget.org/packages/PdfOxide) - high-performance native Rust PDF parser invoked via P/Invoke through an explicit `IPdfTextReader` abstraction and lifetime-managed native shim.
 - **PDF Utilities & Fixtures:** [`PDFsharp` `6.2.4`](https://www.nuget.org/packages/PDFsharp) (MIT) - used for font-width inlining and generating synthetic test invoices.
-- **Core Libraries:** `DocumentExtraction.Domain` (entities, DTOs, `FieldSpecCatalog`, `ColumnAssigner`, `LineItemTaxIndicator`), `DocumentExtraction.Pdf` (auto-detect, header detector, template engine, `ExtractionScorer`), and `DocumentExtraction.Processing` (core tax processors, `InvoiceProcessor`, `InvoiceConfidence`).
+- **Core Libraries:** `DocumentExtraction.Domain` (entities, DTOs, `FieldSpecCatalog`, `ColumnAssigner`, `LineItemTaxIndicator`), `DocumentExtraction.Pdf` (auto-detect, header detector, template engine, `ExtractionScorer`), and `DocumentExtraction.Processing` (core tax processors, `InvoiceProcessor`, `InvoiceConfidence`), joined by `DocumentExtraction.Pipeline` (PDF in, decision per document out).
 - **Serialization & Logging:** `System.Text.Json`, `Newtonsoft.Json` `13.0.3`, `NLog` `6.0.1`, `IMemoryCache` (SHA-256 keyed bounded reader cache, max 16 entries, 5-minute TTL).
 
 ### Frontend (`React 19` + `Vite 7`)
@@ -215,6 +228,7 @@ The solution is `DocumentExtraction.sln`. Each project's namespaces start with t
 | `src/DocumentExtraction.Domain` | Entities, DTOs, column and keyword mapping, tax indicators, shared helpers. No dependency on the other projects. |
 | `src/DocumentExtraction.Pdf` | PDF reading (`PdfOxide`), table and header detection, template engine, extraction scoring. |
 | `src/DocumentExtraction.Processing` | Tax strategies, `InvoiceProcessor`, `InvoiceConfidence`. Strategies are listed by name in `LogicClassResolver`; a new one must be added there. |
+| `src/DocumentExtraction.Pipeline` | `DocumentPipeline`: extract, reconcile, then `AcceptanceGate`. Any host can call it; it does not depend on the server. |
 | `src/DocumentExtraction.Server` | ASP.NET Core API; also serves the built client. |
 | `src/document-extraction-client` | React studio and its embeddable component. |
 | `tests/DocumentExtraction.Tests` | API, registry, golden regression and evaluation tests, and the generator for the sample PDFs. |
@@ -225,11 +239,12 @@ The sample invoices are fictional: suppliers, customers, products, invoice numbe
 
 ## API Endpoints
 
-All `/api/demo/*` routes are rate-limited (`429 Too Many Requests` on burst) and enforce a **10 MB** raw PDF / **15 MB** request body limit:
+All `/api/v1/*` and `/api/demo/*` routes are rate-limited (`429 Too Many Requests` on burst) and enforce a **10 MB** raw PDF / **15 MB** request body limit:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Liveness check (`{ "status": "ok", "service": "invoice-extraction-demo" }`). |
+| `POST` | `/api/v1/documents/extract` | One call from a PDF to a decision per document: the printed figures with their positions, the reconciled figures, and `Accepted` or `ManualReview` with the checks behind it. |
 | `POST` | `/api/demo/auto-detect` | Runs zero-shot table & header detection; returns bounding boxes, column grades, and `DetectionConfidence`. |
 | `POST` | `/api/demo/auto-extract` | Runs full extraction (engine + detector fallback); returns structured invoices, `ExtractionScore`, and `ExtractedInvoice` JSON. |
 | `POST` | `/api/demo/extract-region` | Extracts raw text inside a user-drawn PDF rectangle (PDF point coordinates). |

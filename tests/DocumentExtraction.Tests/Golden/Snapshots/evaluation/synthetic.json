@@ -1,35 +1,35 @@
 {
-  "falseAccepts": "5/14",
-  "straightThrough": "9/24",
+  "falseAccepts": "0/12",
+  "straightThrough": "12/25",
   "fieldsRight": {
-    "all": "126/196",
+    "all": "148/217",
     "byField": {
-      "date": "20/28",
-      "documents": "20/28",
-      "kind": "20/28",
-      "lines": "19/28",
-      "number": "20/28",
-      "tax": "12/28",
-      "total": "15/28"
+      "date": "23/31",
+      "documents": "23/31",
+      "kind": "22/31",
+      "lines": "20/31",
+      "number": "23/31",
+      "tax": "16/31",
+      "total": "21/31"
     },
     "byCountry": {
-      "AUS": "97/140",
-      "DEU": "5/14",
+      "AUS": "113/161",
+      "DEU": "7/14",
       "JPN": "0/14",
       "NZL": "7/7",
-      "SG": "5/7",
-      "UK": "5/7",
+      "SG": "7/7",
+      "UK": "7/7",
       "US": "7/7"
     },
     "byLayout": {
-      "misprint": "18/21",
+      "misprint": "29/35",
       "mixed-rate": "0/7",
       "multi-page": "16/27",
       "not-financial": "1/1",
       "scan": "0/7",
       "service": "0/7",
       "statement": "0/7",
-      "table": "91/112",
+      "table": "102/119",
       "transposed": "0/7"
     }
   },
@@ -64,7 +64,9 @@
       "failedChecks": [
         "KnownKind"
       ],
-      "wrongFields": []
+      "wrongFields": [
+        "kind Unknown (Invoice)"
+      ]
     },
     "au-freight": {
       "outcome": "review",
@@ -90,7 +92,8 @@
       "outcome": "review (right)",
       "failedChecks": [
         "Reconciled",
-        "Confidence"
+        "Confidence",
+        "LineFigures"
       ],
       "wrongFields": [
         "tax 16.5 (15)",
@@ -108,9 +111,44 @@
       ]
     },
     "au-misprinted-line": {
-      "outcome": "FALSE ACCEPT",
-      "failedChecks": [],
+      "outcome": "review (right)",
+      "failedChecks": [
+        "LineFigures"
+      ],
       "wrongFields": []
+    },
+    "au-misprinted-line-by-the-tax": {
+      "outcome": "review (right)",
+      "failedChecks": [
+        "Reconciled",
+        "Confidence",
+        "LineFigures"
+      ],
+      "wrongFields": [
+        "tax 11 (16)"
+      ]
+    },
+    "au-misprinted-line-of-many": {
+      "outcome": "review (right)",
+      "failedChecks": [
+        "Reconciled",
+        "Confidence",
+        "LineFigures"
+      ],
+      "wrongFields": [
+        "tax 0 (60.50)",
+        "lines 14 (14)"
+      ]
+    },
+    "au-rounded-price": {
+      "outcome": "review",
+      "failedChecks": [
+        "Confidence",
+        "LineFigures"
+      ],
+      "wrongFields": [
+        "lines 1 (1)"
+      ]
     },
     "au-cover-page": {
       "outcome": "review",
@@ -130,7 +168,8 @@
     "au-two-invoices": {
       "outcome": "review",
       "failedChecks": [
-        "Confidence"
+        "Confidence",
+        "PageTotal"
       ],
       "wrongFields": [
         "tax 0 (10)",
@@ -138,8 +177,10 @@
       ]
     },
     "au-table-over-two-pages": {
-      "outcome": "FALSE ACCEPT",
-      "failedChecks": [],
+      "outcome": "review",
+      "failedChecks": [
+        "PageTotal"
+      ],
       "wrongFields": [
         "tax 0 (59.50)",
         "total 595 (654.50)"
@@ -218,12 +259,9 @@
       "wrongFields": []
     },
     "uk-20": {
-      "outcome": "FALSE ACCEPT",
+      "outcome": "accepted",
       "failedChecks": [],
-      "wrongFields": [
-        "tax 0 (30)",
-        "total 150 (180)"
-      ]
+      "wrongFields": []
     },
     "us-no-tax": {
       "outcome": "accepted",
@@ -231,12 +269,9 @@
       "wrongFields": []
     },
     "sg-9": {
-      "outcome": "FALSE ACCEPT",
+      "outcome": "accepted",
       "failedChecks": [],
-      "wrongFields": [
-        "tax 0 (13.50)",
-        "total 150 (163.50)"
-      ]
+      "wrongFields": []
     },
     "jp-10-english": {
       "outcome": "review",
@@ -269,12 +304,9 @@
       ]
     },
     "de-19-english": {
-      "outcome": "FALSE ACCEPT",
+      "outcome": "accepted",
       "failedChecks": [],
-      "wrongFields": [
-        "tax 0 (285)",
-        "total 1500 (1785)"
-      ]
+      "wrongFields": []
     },
     "de-19-german": {
       "outcome": "review",

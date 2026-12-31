@@ -336,7 +336,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 if (tax >= 0 && !Text(row, tax).Contains('%') && LineItemTableDetector.ParseNumber(Text(row, tax)) is double taxAmount)
                     detail.TaxBasisAmount = taxAmount;
                 details.Add(detail);
-                if (tax >= 0 || special >= 0 || discount >= 0)
+                if (tax >= 0 || special >= 0 || discount >= 0 || total >= 0)
                     cells[detail.UID] = new LineTaxCells(tax >= 0 ? Text(row, tax).Trim() : null, special >= 0 ? Text(row, special).Trim() : null, specialHeader,
                         totalInc >= 0 ? Text(row, totalInc).Trim() : null, discount >= 0 ? Text(row, discount).Trim() : null, discountHeader,
                         total >= 0 ? Text(row, total).Trim() : null);

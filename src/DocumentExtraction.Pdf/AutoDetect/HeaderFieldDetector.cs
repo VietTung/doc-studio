@@ -37,9 +37,11 @@ namespace DocumentExtraction.Pdf.AutoDetect
         private const int ValueWords = 4;
 
         private static readonly Regex AbnDigits = new(@"^\d{11}$", RegexOptions.Compiled);
-        private static readonly Regex Amount = new(@"^\(?-?\$?\d[\d,]*\.\d{2}\)?-?$", RegexOptions.Compiled);
+        // Codes and symbols printed before an amount: "GBP 180.00", "S$163.50". Not any three letters: "INV 180.00" is no amount.
+        private const string Currency = @"(?:[A-Z]{1,3}\$|[$\u00A3\u20AC\u00A5]|AUD|NZD|SGD|USD|GBP|EUR|CAD|HKD|CHF|MYR)";
+        private static readonly Regex Amount = new(@"^(?<sign>\(?-?)(?<currency>" + Currency + @")?\s?(?<number>\d[\d,]*\.\d{2}\)?-?)$", RegexOptions.Compiled);
         private static readonly Regex HasDigit = new(@"\d", RegexOptions.Compiled);
-        private static readonly Regex CurrencyWord = new(@"^(?:[A-Z]{1,3}\$|\$|AUD|NZD)$", RegexOptions.Compiled);
+        private static readonly Regex CurrencyWord = new(@"^\(?-?" + Currency + "$", RegexOptions.Compiled);
         // A date's first word: has a digit, or is a month or weekday name ("12 Mar 2026", "Tuesday, 3 March").
         private static readonly Regex DateStart = new(@"^(\d|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun))",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -279,10 +281,8 @@ namespace DocumentExtraction.Pdf.AutoDetect
         {
             // A label is often followed by a separator of its own (":" or "#").
             while (words.Count > 0 && words[0].Text.Trim(':', '#', '.', '-').Length == 0) words = words.Skip(1).ToList();
-            // A currency printed as its own word before an amount ("AU$ 1,085.20").
-            if (field is not (HeaderField.SupplierAbn or HeaderField.InvoiceNumber) && !IsDate(field) && words.Count > 1 && CurrencyWord.IsMatch(words[0].Text))
-                words = words.Skip(1).ToList();
             if (words.Count == 0) return null;
+            if (field is HeaderField.SubTotal or HeaderField.TotalTax or HeaderField.TotalAmount) return FitAmount(words, line);
 
             for (int take = 1; take <= words.Count; take++)
             {
@@ -294,7 +294,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
                     HeaderField.InvoiceNumber => take == 1 && IsInvoiceNumber(text) ? text : null,
                     HeaderField.InvoiceDate => DateValue(FieldSpecCatalog.Summary.InvoiceDate, run, text),
                     HeaderField.DueDate => DateValue(FieldSpecCatalog.Summary.DueDate, run, text),
-                    _ => take == 1 && Amount.IsMatch(text) ? text : null,
+                    _ => null,
                 };
                 if (value == null)
                 {
@@ -306,6 +306,20 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 return (value, RectangleF.FromLTRB(x, line.Y - 1f, r, line.Top + 1f));
             }
             return null;
+        }
+
+        // The amount the words start with. A currency may be a word of its own before it ("AU$ 1,085.20"); the region then
+        // covers the number only. The value leaves out any currency but a plain "$", which the parsers downstream know.
+        private static (string Text, RectangleF Region)? FitAmount(List<LineItemTableDetector.Cell> words, Line line)
+        {
+            bool ownWord = words.Count > 1 && CurrencyWord.IsMatch(words[0].Text);
+            var number = words[ownWord ? 1 : 0];
+            string text = ((ownWord ? words[0].Text + " " : "") + number.Text).TrimStart(':', '#').Trim();
+            var match = Amount.Match(text);
+            if (!match.Success) return null;
+            string symbol = !ownWord && match.Groups["currency"].Value == "$" ? "$" : "";
+            return (match.Groups["sign"].Value + symbol + match.Groups["number"].Value,
+                RectangleF.FromLTRB(number.X - 1f, line.Y - 1f, number.Right + 1f, line.Top + 1f));
         }
 
         // A date that starts the run: "Date Shipped :20-Mar-2025" is not read as a date after its label.

@@ -1,3 +1,4 @@
+using DocumentExtraction.Pdf.AutoDetect;
 using DocumentExtraction.Pdf.Template;
 using DocumentExtraction.Domain.DataTransfer;
 using DocumentExtraction.Domain.Shared.DataTransfer;
@@ -60,15 +61,18 @@ namespace DocumentExtraction.Pdf.TemplateSelection
                         LineTotalTaxInclusive = detail.TaxInclusiveTotal,
                         Tax = detail.TaxBasisAmount,
                     };
-                    if (cells != null && cells.TryGetValue(detail.UID, out var c))
+                    var c = cells?.GetValueOrDefault(detail.UID);
+                    if (c != null)
                     {
                         line.ReadTaxCells(c.Tax, c.SpecialTax, c.SpecialTaxKeyword);
                         line.LineTotalInclusiveText = c.LineTotalInclusive;
                         line.DiscountText = c.Discount;
                         line.DiscountKeyword = c.DiscountKeyword;
                         line.LineTotalText = c.LineTotal;
+                        line.PrintedLineTotal = LineItemTableDetector.ParseNumber(c.LineTotal);
                     }
-                    else if (detail.IsGSTFree) line.HasTax = false; // the one flag the V1 shape has, when something set it
+                    // The one flag the V1 shape has, when something set it and the line has no cells to read instead.
+                    if (detail.IsGSTFree && (c is null or { Tax: null, SpecialTax: null, Discount: null })) line.HasTax = false;
                     line.ReadDiscountKind();
                     invoice.LineItems.Add(line);
                 }

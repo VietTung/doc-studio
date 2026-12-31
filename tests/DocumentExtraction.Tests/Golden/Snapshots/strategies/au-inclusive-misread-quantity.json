@@ -5,7 +5,7 @@
   "results": {
     "TaxExclusive": {
       "succeeded": false,
-      "confidence": 0.62,
+      "confidence": 0.22,
       "rounding": 49.5,
       "subTotal": 55,
       "tax": 5.5,
@@ -22,13 +22,13 @@
           "totalInclusive": 60.5,
           "discount": 0,
           "tax": 5.5,
-          "accurate": true
+          "accurate": false
         }
       ]
     },
     "TaxExclusiveCalculateQuantity": {
       "succeeded": true,
-      "confidence": 1,
+      "confidence": 0.6,
       "rounding": 0.01,
       "subTotal": 99.99,
       "tax": 10,
@@ -45,13 +45,13 @@
           "totalInclusive": 110,
           "discount": 0,
           "tax": 10,
-          "accurate": true
+          "accurate": false
         }
       ]
     },
     "TaxExclusiveCalculateUnitPrice": {
       "succeeded": false,
-      "confidence": 0.76,
+      "confidence": 0.36,
       "rounding": -11,
       "subTotal": 110,
       "tax": 11,
@@ -68,13 +68,13 @@
           "totalInclusive": 121,
           "discount": 0,
           "tax": 11,
-          "accurate": true
+          "accurate": false
         }
       ]
     },
     "TaxExclusiveForLiquorUsingBasePrice": {
       "succeeded": false,
-      "confidence": 0.5,
+      "confidence": 0.1,
       "rounding": 82.5,
       "subTotal": 25,
       "tax": 2.5,
@@ -91,7 +91,7 @@
           "totalInclusive": 27.5,
           "discount": 0,
           "tax": 2.5,
-          "accurate": true
+          "accurate": false
         }
       ]
     },
@@ -108,7 +108,7 @@
     },
     "TaxInclusive": {
       "succeeded": false,
-      "confidence": 0.6,
+      "confidence": 0.2,
       "rounding": 55,
       "subTotal": 50,
       "tax": 5,
@@ -125,13 +125,13 @@
           "totalInclusive": 55,
           "discount": 0,
           "tax": 5,
-          "accurate": true
+          "accurate": false
         }
       ]
     },
     "TaxInclusiveCalculateQuantity": {
       "succeeded": true,
-      "confidence": 1,
+      "confidence": 0.6,
       "rounding": 0,
       "subTotal": 100,
       "tax": 10,
@@ -148,13 +148,13 @@
           "totalInclusive": 110,
           "discount": 0,
           "tax": 10,
-          "accurate": true
+          "accurate": false
         }
       ]
     },
     "TaxInclusiveCalculateUnitPrice": {
       "succeeded": true,
-      "confidence": 1,
+      "confidence": 0.6,
       "rounding": 0,
       "subTotal": 100,
       "tax": 10,
@@ -171,7 +171,7 @@
           "totalInclusive": 110,
           "discount": 0,
           "tax": 10,
-          "accurate": true
+          "accurate": false
         }
       ]
     },

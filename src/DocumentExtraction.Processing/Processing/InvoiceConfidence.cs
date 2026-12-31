@@ -1,24 +1,14 @@
 using DocumentExtraction.Domain.DataTransfer;
+using DocumentExtraction.Domain.Documents;
 using DocumentExtraction.Domain.Entities;
 
 namespace DocumentExtraction.Processing
 {
-    /// <summary>One part of an invoice's confidence: what it measured, its 0–1 value, its weight and the points it gave.</summary>
-    /// <param name="Part">"Line items", "Tax" or "Rounding".</param>
-    /// <param name="Value">0–1: how well this part checked out.</param>
-    /// <param name="Weight">Its share of the confidence (0.4, 0.4, 0.2).</param>
-    /// <param name="Points">Value × weight: what it added to the confidence.</param>
-    /// <param name="Detail">The figures behind the value, in words.</param>
-    public sealed record ConfidencePart(string Part, double Value, double Weight, double Points, string Detail);
-
-    /// <summary>An invoice's confidence and how it was reached (<see cref="InvoiceConfidence"/>).</summary>
-    public sealed record ConfidenceBreakdown(double Confidence, IReadOnlyList<ConfidencePart> Parts, string Formula);
-
     /// <summary>
     /// The processed invoice's confidence (0–1), as <see cref="BaseLogicClass"/> sets it after a core processor runs, with
     /// its breakdown for the UI (2026-10-18). Out of 100 points:
     /// <list type="bullet">
-    /// <item>Line items, 40: the share of line items flagged <c>IsAccurate</c> (no line items: 0).</item>
+    /// <item>Line items, 40: the share of line items that agree with the figures printed on them (<see cref="LineAgreement"/>; no line items: 0).</item>
     /// <item>Tax, 40: 1 − |printed tax − calculated tax| / the larger of the two (both 0: full marks). The printed tax is
     /// the invoice's own (<see cref="Invoice.Printed"/>); the calculated one covers the lines, freight and fees.</item>
     /// <item>Rounding, 20: 1 − |rounding| (capped at 1).</item>
@@ -64,7 +54,7 @@ namespace DocumentExtraction.Processing
             var parts = new List<ConfidencePart>
             {
                 new("Line items", accurateRatio, LineItemsWeight, accurateRatio * LineItemsWeight,
-                    lines == 0 ? "No line items." : $"{accurateLines} of {lines} line item(s) flagged accurate."),
+                    lines == 0 ? "No line items." : $"{accurateLines} of {lines} line item(s) agree with the figures printed on them."),
                 new("Tax", taxValue, TaxWeight, taxValue * TaxWeight,
                     taxDenominator == 0
                         ? "No tax printed and none calculated: full marks."

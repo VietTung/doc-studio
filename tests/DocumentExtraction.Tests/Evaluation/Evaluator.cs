@@ -1,12 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DocumentExtraction.Domain.DataTransfer;
-using DocumentExtraction.Pdf.Abstractions;
-using DocumentExtraction.Pdf.AutoDetect;
-using DocumentExtraction.Pdf.Core;
-using DocumentExtraction.Server.Models;
-using DocumentExtraction.Tests.Golden;
+using DocumentExtraction.Domain.Documents;
+using DocumentExtraction.Server.Controllers;
 
 namespace DocumentExtraction.Tests.Evaluation
 {
@@ -22,10 +18,10 @@ namespace DocumentExtraction.Tests.Evaluation
         public bool StraightThrough => Accepted && !FalseAccept;
     }
 
-    /// <summary>Runs files through the API as the UI does, decides like the planned acceptance gate, and compares with the right answers.</summary>
+    /// <summary>Runs files through the API, takes its decision, and compares the figures with the right answers.</summary>
     public sealed class Evaluator
     {
-        private const double MaxRounding = 1.00, MinConfidence = 0.80, Tolerance = 0.02;
+        private const decimal Tolerance = 0.02m;
         private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
         private readonly HttpClient _client;
 
@@ -41,56 +37,23 @@ namespace DocumentExtraction.Tests.Evaluation
             {
                 // A crash is a result too: it must not hide the rest of the report.
                 TestContext.Progress.WriteLine($"{item.Name}: {error.Message}");
-                var fields = Compare(item, new List<InvoiceDTO?>());
+                var fields = Compare(item, new List<DocumentPipelineResult>());
                 return new EvaluationResult(item, new[] { "ServerError" }, new[] { "all" }, fields.Select(f => (f.Field, false)).ToList());
             }
         }
 
         private async Task<EvaluationResult> RunFileAsync(EvaluationCase item)
         {
-            var extracted = await PostAsync<DemoAutoExtractResponse>("/api/demo/auto-extract",
-                new DemoAutoExtractRequest { File = Convert.ToBase64String(item.Pdf), FileName = item.Name + ".pdf", Country = item.Country, TaxRate = item.TaxRate });
-            var runs = new List<DemoRunResult>();
-            if (extracted.ExtractionJson != null)
-            {
-                var processed = await PostAsync<DemoProcessResponse>("/api/demo/process",
-                    new DemoProcessRequest { InvoiceJson = extracted.ExtractionJson, Country = item.Country, TaxRate = item.TaxRate });
-                runs = processed.Invoices.Select(i => i.Runs.Single()).ToList();
-            }
-            var failed = Gate(extracted, runs, PrintedKind(item.Pdf));
-            var fields = Compare(item, runs.Select(r => r.Invoice).ToList());
+            var bundle = await PostAsync<DocumentBundle>("/api/v1/documents/extract",
+                new ExtractDocumentRequest { File = Convert.ToBase64String(item.Pdf), FileName = item.Name + ".pdf", Country = item.Country, TaxRate = item.TaxRate });
+            // The decision counts. A file is accepted when each of its documents is.
+            var failed = bundle.Results.Where(r => r.Decision != GateDecision.Accepted)
+                .SelectMany(r => r.Failures.Count > 0 ? r.Failures.Select(f => f.Check.ToString()) : new[] { r.Decision.ToString() }).Distinct().ToList();
+            var fields = Compare(item, bundle.Results.Where(r => r.Document != null).ToList());
             return new EvaluationResult(item, failed, fields.Where(f => !f.Right).Select(f => f.Detail).Distinct().ToList(), fields.Select(f => (f.Field, f.Right)).ToList());
         }
 
-        /// <summary>
-        /// The five criteria of the plan's section 7.2. Phase 1 moves them into DocumentExtraction.Pipeline; this copy goes then.
-        /// </summary>
-        private static List<string> Gate(DemoAutoExtractResponse extracted, List<DemoRunResult> runs, PdfDocumentType printedKind)
-        {
-            if (runs.Count == 0) return new List<string> { "NothingExtracted" };
-            var failed = new List<string>();
-            void Check(string name, bool passed) { if (!passed) failed.Add(name); }
-
-            var invoices = runs.Select(r => r.Invoice).ToList();
-            Check("Reconciled", runs.All(r => r.SelectedCoreLogic != null && r.Invoice != null && Math.Abs(r.Invoice.RoundingAmount) < MaxRounding));
-            Check("Confidence", invoices.All(i => i != null && i.Confidence >= MinConfidence));
-            Check("PageTotal", extracted.Page.Total is not { } printed || invoices.Any(i => i != null && Near(i.TotalAmount, printed)));
-            Check("LineCount", invoices.Sum(i => i?.LineItems.Count() ?? 0) >= extracted.DetectorLineCount);
-            Check("KnownKind", printedKind != PdfDocumentType.UNKNOWN);
-            // A statement needs its own balance check, which does not exist yet.
-            Check("StatementBalance", invoices.All(i => i?.DocType != DocumentType.Type.Statement));
-            return failed;
-        }
-
-        // The API does not return the printed kind: without a title the file is processed as an invoice.
-        private static PdfDocumentType PrintedKind(byte[] pdf)
-        {
-            var reader = PdfReaders.Open(pdf, AutoExtraction.ReaderOptions);
-            try { return AutoExtraction.Detect(reader, 0, "INVOICE").Kind; }
-            finally { (reader as IDisposable)?.Dispose(); }
-        }
-
-        private static List<(string Field, bool Right, string Detail)> Compare(EvaluationCase item, List<InvoiceDTO?> actual)
+        private static List<(string Field, bool Right, string Detail)> Compare(EvaluationCase item, List<DocumentPipelineResult> actual)
         {
             var fields = new List<(string, bool, string)>();
             // Detail: what was read and, in brackets, what is right.
@@ -101,31 +64,36 @@ namespace DocumentExtraction.Tests.Evaluation
             for (int i = 0; i < item.Documents.Count; i++)
             {
                 var truth = item.Documents[i];
-                var result = i < actual.Count ? actual[i] : null;
-                Add("kind", result?.DocType.ToString() == truth.Kind, result?.DocType, truth.Kind);
-                Add("number", result?.InvoiceNumber == truth.Number, result?.InvoiceNumber, truth.Number);
-                Add("date", result?.InvoiceDate == truth.Date, result?.InvoiceDate.ToString("yyyy-MM-dd"), truth.Date.ToString("yyyy-MM-dd"));
-                Add("tax", result != null && Near(result.TotalTax, (double)truth.Tax), Rounded(result?.TotalTax), truth.Tax);
-                Add("total", result != null && Near(result.TotalAmount, (double)truth.Total), Rounded(result?.TotalAmount), truth.Total);
-                Add("lines", result != null && SameLines(truth, result), result?.LineItems.Count(), truth.Lines.Count);
+                var document = i < actual.Count ? actual[i].Document : null;
+                var result = i < actual.Count ? actual[i].Reconciliation : null;
+                var invoice = document as TransactionDocument;
+                var statement = document as StatementDocument;
+                string? number = invoice?.Number?.Value ?? statement?.AccountNumber;
+                DateOnly? date = invoice?.IssueDate?.Value ?? statement?.StatementDate?.Value;
+                decimal? total = result?.Totals.GrandTotal ?? statement?.ClosingBalance?.Value;
+
+                Add("kind", document?.Kind.ToString() == truth.Kind, document?.Kind, truth.Kind);
+                Add("number", number == truth.Number, number, truth.Number);
+                Add("date", date == truth.Date, date?.ToString("yyyy-MM-dd"), truth.Date.ToString("yyyy-MM-dd"));
+                Add("tax", result != null && Near(result.Totals.Tax, truth.Tax), Rounded(result?.Totals.Tax), truth.Tax);
+                Add("total", total is { } value && Near(value, truth.Total), Rounded(total), truth.Total);
+                Add("lines", result != null && SameLines(truth, result), result?.Lines.Count, truth.Lines.Count);
             }
             return fields;
         }
 
-        private static double? Rounded(double? value) => value is { } v ? Math.Round(v, 2) : null;
+        // As a double, which prints without trailing zeros.
+        private static double? Rounded(decimal? value) => value is { } v ? (double)Math.Round(v, 2) : null;
 
-        private static bool SameLines(TrueDocument truth, InvoiceDTO result)
-        {
-            var lines = result.LineItems.ToList();
-            return lines.Count == truth.Lines.Count && lines.Zip(truth.Lines).All(pair =>
+        private static bool SameLines(TrueDocument truth, ReconciliationResult result) =>
+            result.Lines.Count == truth.Lines.Count && result.Lines.Zip(truth.Lines).All(pair =>
             {
                 var (line, printed) = pair;
-                double total = (truth.TaxInclusive ? line.LineTotalTaxInclusive : line.LineTotalTaxExclusive) * (1 - line.Discount / 100);
-                return Near(line.Quantity, (double)printed.Quantity) && Near(total, (double)printed.Total);
+                decimal total = (truth.TaxInclusive ? line.TotalTaxInclusive : line.TotalTaxExclusive) * (1 - line.DiscountPercent / 100);
+                return Near(line.Quantity, printed.Quantity) && Near(total, printed.Total);
             });
-        }
 
-        private static bool Near(double a, double b) => Math.Abs(a - b) <= Tolerance;
+        private static bool Near(decimal a, decimal b) => Math.Abs(a - b) <= Tolerance;
 
         private async Task<T> PostAsync<T>(string url, object body)
         {

@@ -742,7 +742,7 @@ namespace DocumentExtraction.Pdf.Template.CustomisedExtractors
             string? discountText = discount != null && discount.IsMapped() ? (discount.Text ?? string.Empty).Trim() : null;
             var total = section.FindChildByType(typeof(SectionInvoiceDetailsSubTotal));
             string? totalText = total != null && total.IsMapped() ? (total.Text ?? string.Empty).Trim() : null;
-            if (taxText != null || wetText != null || discountText != null)
+            if (taxText != null || wetText != null || discountText != null || totalText != null)
                 LineCells[detail.UID] = new LineTaxCells(taxText, wetText, wet?.Keywords, Discount: discountText, DiscountKeyword: discount?.Keywords, LineTotal: totalText);
         }
 

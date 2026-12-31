@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using DocumentExtraction.Server.Services;
 using DocumentExtraction.Pdf.Configuration;
+using DocumentExtraction.Pipeline;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +19,8 @@ builder.Services.AddMemoryCache(options =>
 });
 
 builder.Services.AddSingleton<DemoExtractionService>();
+builder.Services.AddSingleton<InvoiceReconciler>();
+builder.Services.AddSingleton<DocumentPipeline>();
 builder.Services.AddScoped<DemoProcessingService>();
 
 // Per-IP rate limiter to protect CPU-bound PDF parsing on public portfolio hosting.
