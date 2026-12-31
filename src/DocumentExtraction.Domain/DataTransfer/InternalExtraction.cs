@@ -17,7 +17,7 @@ namespace DocumentExtraction.Domain.DataTransfer
     /// </summary>
     public sealed class ExtractedInvoice
     {
-        /// <summary>"INVOICE" or "STATEMENT".</summary>
+        /// <summary>"INVOICE", "CREDIT_NOTE" or "STATEMENT". Anything else is processed as an invoice.</summary>
         public string DocType { get; set; } = "INVOICE";
         public string SupplierABN { get; set; } = string.Empty;
         public string? SupplierName { get; set; }
@@ -193,7 +193,13 @@ namespace DocumentExtraction.Domain.DataTransfer
             };
             invoice.FreightTaxType = invoice.GetTaxType(FreightTaxExclusive, FreightTaxInclusive);
             if (!string.IsNullOrWhiteSpace(SupplierABN)) invoice.Abns.Add(SupplierABN);
-            if (string.Equals(DocType, "STATEMENT", StringComparison.OrdinalIgnoreCase)) invoice.DocType = DocumentType.Type.Statement;
+            // Written as "CREDIT_NOTE" by our extraction, "CreditNote" or "Credit note" elsewhere.
+            invoice.DocType = new string((DocType ?? string.Empty).Where(char.IsLetter).ToArray()).ToUpperInvariant() switch
+            {
+                "STATEMENT" => DocumentType.Type.Statement,
+                "CREDITNOTE" => DocumentType.Type.CreditNote,
+                _ => DocumentType.Type.Invoice,
+            };
             return invoice;
         }
     }

@@ -45,7 +45,7 @@ namespace DocumentExtraction.Processing.Core
         {
             _logger.Info("Executing Invoice Tax Exclusive");
             data.IsSubtotalTaxInclusive = false;
-            SetCountryDefaults(data.CountryCode);
+            SetTaxRates(data);
             InitializeDefaults(data, logBuilder, additionalParam, _logger);
 
             var extractedLineItems = data.LineItems;

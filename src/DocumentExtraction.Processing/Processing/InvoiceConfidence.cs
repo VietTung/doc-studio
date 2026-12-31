@@ -1,3 +1,4 @@
+using DocumentExtraction.Domain.DataTransfer;
 using DocumentExtraction.Domain.Entities;
 
 namespace DocumentExtraction.Processing
@@ -18,7 +19,8 @@ namespace DocumentExtraction.Processing
     /// its breakdown for the UI (2026-10-18). Out of 100 points:
     /// <list type="bullet">
     /// <item>Line items, 40: the share of line items flagged <c>IsAccurate</c> (no line items: 0).</item>
-    /// <item>Tax, 40: 1 − |declared tax − sum of line tax| / the larger of the two (both 0: full marks).</item>
+    /// <item>Tax, 40: 1 − |printed tax − calculated tax| / the larger of the two (both 0: full marks). The printed tax is
+    /// the invoice's own (<see cref="Invoice.Printed"/>); the calculated one covers the lines, freight and fees.</item>
     /// <item>Rounding, 20: 1 − |rounding| (capped at 1).</item>
     /// </list>
     /// The sum is rounded to 2 decimals; NaN, infinity or a negative result give 0.
@@ -30,17 +32,28 @@ namespace DocumentExtraction.Processing
         public const double RoundingWeight = 0.2;
         public const string Formula = "0.4 × accurate line share + 0.4 × (1 − tax difference ratio) + 0.2 × (1 − |rounding|), rounded to 2 decimals";
 
-        public static ConfidenceBreakdown Explain(Invoice invoice) =>
-            Explain(invoice.LineItems.Count(x => x.IsAccurate), invoice.LineItems.Count, invoice.TotalTax, invoice.LineItems.Sum(x => x.Tax), invoice.RoundingAmount);
+        public static ConfidenceBreakdown Explain(Invoice invoice)
+        {
+            double printedTax = invoice.Printed?.TotalTax ?? invoice.TotalTax;
+            // With no lines nothing was calculated: TotalTax is still the printed one.
+            double calculatedTax = invoice.LineItems.Count == 0 ? 0 : invoice.TotalTax;
+            if (invoice.DocType == DocumentType.Type.CreditNote)
+            {
+                // A credit note printed in negatives is restated in positives; only the amounts are compared.
+                printedTax = Math.Abs(printedTax);
+                calculatedTax = Math.Abs(calculatedTax);
+            }
+            return Explain(invoice.LineItems.Count(x => x.IsAccurate), invoice.LineItems.Count, printedTax, calculatedTax, invoice.RoundingAmount);
+        }
 
-        public static ConfidenceBreakdown Explain(int accurateLines, int lines, double declaredTax, double lineItemsTax, double rounding)
+        public static ConfidenceBreakdown Explain(int accurateLines, int lines, double printedTax, double calculatedTax, double rounding)
         {
             // Line item accuracy - 40%. As a double, so 3 of 4 accurate scores 0.75, not 0.
             double accurateRatio = lines > 0 ? (double)accurateLines / lines : 0.0;
-            // Tax accuracy - 40%. A zero declared tax is valid (GST-free invoice): scale the residual against the larger of
-            // declared / line tax, so a matching zero gets full credit instead of NaN (0/0) and a real mismatch still costs.
-            double taxDenominator = Math.Max(Math.Abs(declaredTax), Math.Abs(lineItemsTax));
-            double taxRatio = taxDenominator > 0 ? Math.Abs(declaredTax - lineItemsTax) / taxDenominator : 0.0;
+            // Tax accuracy - 40%. A zero printed tax is valid (GST-free invoice): scale the residual against the larger of
+            // the two, so a matching zero gets full credit instead of NaN (0/0) and a real mismatch still costs.
+            double taxDenominator = Math.Max(Math.Abs(printedTax), Math.Abs(calculatedTax));
+            double taxRatio = taxDenominator > 0 ? Math.Abs(printedTax - calculatedTax) / taxDenominator : 0.0;
             double taxValue = 1 - Math.Min(taxRatio, 1);
             // Rounding accuracy - 20%.
             double roundingValue = 1 - Math.Min(Math.Abs(rounding), 1);
@@ -54,8 +67,8 @@ namespace DocumentExtraction.Processing
                     lines == 0 ? "No line items." : $"{accurateLines} of {lines} line item(s) flagged accurate."),
                 new("Tax", taxValue, TaxWeight, taxValue * TaxWeight,
                     taxDenominator == 0
-                        ? "No tax declared and none on the lines: full marks."
-                        : $"Declared tax {declaredTax:0.00} vs line tax {lineItemsTax:0.00}: difference {Math.Abs(declaredTax - lineItemsTax):0.00} ({taxRatio:P1} of {taxDenominator:0.00})."),
+                        ? "No tax printed and none calculated: full marks."
+                        : $"Printed tax {printedTax:0.00} vs calculated tax {calculatedTax:0.00}: difference {Math.Abs(printedTax - calculatedTax):0.00} ({taxRatio:P1} of {taxDenominator:0.00})."),
                 new("Rounding", roundingValue, RoundingWeight, roundingValue * RoundingWeight,
                     Math.Abs(rounding) >= 1 ? $"Rounding {rounding:0.00}: 1 or more scores 0." : $"Rounding {rounding:0.00}: each cent off costs 0.002."),
             };

@@ -1,25 +1,29 @@
 {
-  "knownDefect": "F1",
-  "selected": "TaxInclusive",
-  "succeeded": [],
+  "knownDefect": null,
+  "selected": "TaxExclusive",
+  "succeeded": [
+    "TaxExclusive",
+    "TaxExclusiveCalculateQuantity",
+    "TaxExclusiveCalculateUnitPrice"
+  ],
   "country": "DEU",
   "docType": "Invoice",
-  "confidence": 0.8,
-  "rounding": 70,
-  "subTotal": 840.34,
-  "tax": 159.66,
+  "confidence": 1,
+  "rounding": 0,
+  "subTotal": 1000,
+  "tax": 70,
   "discount": 0,
   "total": 1070,
   "lines": [
     {
       "code": "A",
       "quantity": 10,
-      "unitExclusive": 84.033,
-      "unitInclusive": 100,
-      "totalExclusive": 840.33,
-      "totalInclusive": 1000,
+      "unitExclusive": 100,
+      "unitInclusive": 107,
+      "totalExclusive": 1000,
+      "totalInclusive": 1070,
       "discount": 0,
-      "tax": 159.663,
+      "tax": 70,
       "accurate": true
     }
   ]

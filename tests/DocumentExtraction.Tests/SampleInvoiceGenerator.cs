@@ -132,6 +132,38 @@ namespace DocumentExtraction.Tests
             return BuildA4Page(texts, rules, fills);
         }
 
+        /// <summary>
+        /// A small one-page document for the document-kind tests (not a demo sample): two lines ex GST, 100 + 50, GST 15,
+        /// total 165, with the given title and header fields.
+        /// </summary>
+        public static byte[] TitledDocument(string title, bool negative, params (string Label, string Value)[] header)
+        {
+            string sign = negative ? "-" : "";
+            var texts = new List<TextItem>
+            {
+                new(52, 780, 14, "SAMPLE SUPPLIER A PTY LTD", true),
+                new(52, 749, 9, "ABN: 80 000 000 001"),
+                new(395, 778, 18, title, true),
+
+                new(48, 585, 9, "Code", true), new(112, 585, 9, "Description", true), new(358, 585, 9, "Qty", true),
+                new(408, 585, 9, "Unit Price", true), new(492, 585, 9, "Amount", true),
+                new(48, 558, 9, "SMP-A1"), new(112, 558, 9, "Sample Product A1"), new(362, 558, 9, sign + "10"), new(412, 558, 9, "10.00"), new(495, 558, 9, sign + "100.00"),
+                new(48, 538, 9, "SMP-A2"), new(112, 538, 9, "Sample Product A2"), new(362, 538, 9, sign + "2"), new(412, 538, 9, "25.00"), new(495, 538, 9, sign + "50.00"),
+
+                new(365, 456, 9, "Sub Total:", true), new(492, 456, 9, sign + "$150.00"),
+                new(365, 436, 9, "GST (10%):", true), new(492, 436, 9, sign + "$15.00"),
+                new(365, 418, 10, "Total Amount:", true), new(490, 418, 10, sign + "$165.00", true),
+            };
+            float y = 712;
+            foreach (var (label, value) in header)
+            {
+                texts.Add(new(340, y, 9, label, true));
+                texts.Add(new(455, y, 9, value));
+                y -= 16;
+            }
+            return BuildA4Page(texts, new List<LineRule> { new(40, 600, 555, 600, 0.45f, 0.9f), new(40, 578, 555, 578, 0.45f, 0.9f), new(40, 480, 555, 480, 0.70f, 0.8f) });
+        }
+
         /// <summary>Sample 2: Tax-Inclusive invoice (unit prices and line totals already include 10% GST).</summary>
         public static byte[] TaxInclusiveSample()
         {

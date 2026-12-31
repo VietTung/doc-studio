@@ -19,7 +19,8 @@ namespace DocumentExtraction.Domain.Entities
         public DateTime UpdateTime { get; set; }
         public bool IsCheckBeforeSending { get; set; }
         public string KeyWord { get; set; }
-        public int TaxPercentage { get; set; }
+        /// <summary>The supplier's own tax rate (percent); null uses its country's standard rate.</summary>
+        public int? TaxPercentage { get; set; }
         public string Country { get; set; }
         public string Address { get; set; }
         public string State { get; set; }
@@ -29,7 +30,7 @@ namespace DocumentExtraction.Domain.Entities
         public DateTime LastSearchTime { get; set; }
         public bool ReadAbnFromImage { get; set; }
         public bool IsProcessThroughV1 { get; set; }
-        public Supplier(int supplierId, string supplierName, string supplierABN, string sendEmail, string bankAccount, string memo, bool isActive, DateTime createdTime, DateTime updateTime, bool isCheckBeforeSending, string keyWord, int taxPercentage, string country, string address, string state, string contactName, string contactNumber, string contactEmail, DateTime lastSearchTime, bool readAbnFromImage, bool isProcessThroughV1)
+        public Supplier(int supplierId, string supplierName, string supplierABN, string sendEmail, string bankAccount, string memo, bool isActive, DateTime createdTime, DateTime updateTime, bool isCheckBeforeSending, string keyWord, int? taxPercentage, string country, string address, string state, string contactName, string contactNumber, string contactEmail, DateTime lastSearchTime, bool readAbnFromImage, bool isProcessThroughV1)
         {
             SupplierId = supplierId;
             SupplierName = supplierName;

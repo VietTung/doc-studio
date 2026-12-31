@@ -117,7 +117,7 @@
     },
     "TaxInclusiveCalculateQuantity": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": 15,
       "subTotal": 136.36,
       "tax": 13.64,
@@ -128,9 +128,9 @@
         {
           "code": "A",
           "quantity": 10,
-          "unitExclusive": 9.091,
+          "unitExclusive": 9.09,
           "unitInclusive": 10,
-          "totalExclusive": 90.91,
+          "totalExclusive": 90.9,
           "totalInclusive": 100,
           "discount": 0,
           "tax": 9.09,
@@ -144,14 +144,14 @@
           "totalExclusive": 45.45,
           "totalInclusive": 50,
           "discount": 0,
-          "tax": 4.55,
+          "tax": 4.545,
           "accurate": true
         }
       ]
     },
     "TaxInclusiveCalculateUnitPrice": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": 15,
       "subTotal": 136.36,
       "tax": 13.64,

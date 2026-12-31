@@ -118,7 +118,7 @@ namespace DocumentExtraction.Domain.Entities
             UnitOfMeasure = unitOfMeasure;
             UnitPack = unitPack;
             Category = category;
-            Indicators = indicators;
+            Indicators = indicators.ToList();
             ExcludeFromCalculations = excludeFromCalculations;
             WeightOrVolume = weightOrVolume;
             HasTax = hasTax;

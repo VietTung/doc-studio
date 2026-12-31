@@ -109,8 +109,8 @@ namespace DocumentExtraction.Server.Services
             if (!TryDecodePdf(request?.File, out var bytes, out var error))
                 return new DemoAutoExtractResponse { IsSuccess = false, Info = error };
 
-            var (taxRate, culture) = ResolveTaxSettings(request!.Country, request.TaxRate);
-            var result = AutoExtraction.Extract(bytes, taxRate, culture, cancellationToken: cancellationToken);
+            var region = DemoRegion.Resolve(request!.Country, request.TaxRate);
+            var result = AutoExtraction.Extract(bytes, region.TaxRate, region.Culture, cancellationToken: cancellationToken);
 
             var reader = GetCachedReader(bytes);
             List<string> abns;
@@ -196,22 +196,6 @@ namespace DocumentExtraction.Server.Services
             int pages = Math.Min(reader.GetPageCount(), 5);
             var text = string.Join("\n", Enumerable.Range(0, pages).Select(reader.GetTextFromPage));
             return new AttachmentExtractor().Extract(text).Abns.Distinct().ToList();
-        }
-
-        public static (int TaxRate, CultureInfo Culture) ResolveTaxSettings(string? country, int? taxRate)
-        {
-            string code = string.IsNullOrWhiteSpace(country) ? ApplicationConstant.COUNTRY_CODES.AUSTRALIA : country.Trim().ToUpperInvariant();
-            if (code == "AU") code = ApplicationConstant.COUNTRY_CODES.AUSTRALIA;
-            if (code == "NZ") code = ApplicationConstant.COUNTRY_CODES.NEWZEALAND;
-            if (code == "DE") code = ApplicationConstant.COUNTRY_CODES.GERMANY;
-
-            if (code == "US")
-                return (taxRate ?? 0, CultureInfo.GetCultureInfo("en-US"));
-            if (code == "UK" || code == "GB")
-                return (taxRate ?? 20, CultureInfo.GetCultureInfo("en-GB"));
-
-            var settings = SupplierTaxSettings.From(new SupplierRecord(code, taxRate));
-            return (settings.TaxRate, settings.Culture);
         }
 
         private static AutoDetectRegionDto ToRegionDto(RectangleF r) =>

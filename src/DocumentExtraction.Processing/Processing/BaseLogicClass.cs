@@ -82,14 +82,7 @@ namespace DocumentExtraction.Processing
         protected void InitializeDefaults(Invoice data, LogHelper logBuilder, Dictionary<string, string>? additionalParam, Logger logger, out Dictionary<string, string> unprocessedParams)
         {
             unprocessedParams = new Dictionary<string, string>();
-            if (data.TaxRate == 0)
-            {
-                TaxRate = InvoiceHelper.GetCountryTaxRate(data.CountryCode, out double? additionalTaxRate);
-                if (additionalTaxRate != null)
-                {
-                    SpecialTaxRate = Math.Max(additionalTaxRate.Value, 1.0);
-                }
-            }
+            SetTaxRates(data);
             if (additionalParam != null)
             {
                 try
@@ -162,14 +155,22 @@ namespace DocumentExtraction.Processing
             }
         }
 
-        protected void SetCountryDefaults(string countryCode)
+        /// <summary>
+        /// The rates to calculate with: the invoice's own rate when it has one, else its country's standard rate; the
+        /// special rate is always the country's.
+        /// </summary>
+        protected void SetTaxRates(Invoice data)
         {
-            TaxRate = InvoiceHelper.GetCountryTaxRate(countryCode, out double? additionalTaxRate);
+            double? additionalTaxRate = null;
+            if (data.TaxRate == null || InvoiceHelper.IsKnownCountry(data.CountryCode))
+            {
+                TaxRate = InvoiceHelper.GetCountryTaxRate(data.CountryCode, out additionalTaxRate);
+            }
+            TaxRate = data.TaxRate ?? TaxRate;
             if (additionalTaxRate != null)
             {
                 SpecialTaxRate = Math.Max(additionalTaxRate.Value, 1.0);
             }
-
         }
 
         protected void SetFreightInLineItems(Invoice data, string[] keyWords)
@@ -780,13 +781,19 @@ namespace DocumentExtraction.Processing
         {
             foreach (var item in data.LineItems)
             {
-                item.Quantity *= -1;
-                item.UnitPriceTaxExclusive *= -1;
+                // Quantity x price must change sign once: a negative price is made positive, else the quantity is turned.
+                // The line's discount is a percentage and its discount amount is always positive: neither changes.
+                if (item.UnitPriceTaxExclusive < 0 || item.UnitPriceTaxInclusive < 0)
+                {
+                    item.UnitPriceTaxExclusive *= -1;
+                    item.UnitPriceTaxInclusive *= -1;
+                }
+                else
+                {
+                    item.Quantity *= -1;
+                }
                 item.LineTotalTaxExclusive *= -1;
-                item.UnitPriceTaxInclusive *= -1;
                 item.LineTotalTaxInclusive *= -1;
-                item.Discount *= -1;
-                item.DiscountAmount *= -1;
                 item.LineTotal *= -1;
                 item.Tax *= -1;
                 item.SpecialTax *= -1;
@@ -795,7 +802,12 @@ namespace DocumentExtraction.Processing
             data.TotalTax *= -1;
             data.TotalDiscount *= -1;
             data.Freight *= -1;
+            data.TaxExclusiveFreight *= -1;
+            data.TaxInclusiveFreight *= -1;
             data.AdditionalFees *= -1;
+            data.TaxExclusiveAdditionalFee *= -1;
+            data.TaxInclusiveAdditionalFee *= -1;
+            data.RoundingAmount *= -1;
             data.CalculatedLinesTotal *= -1;
             // SubTotal is deliberately NOT flipped: it is left as derived, to match the shape of the CTB logic
             // (user decision, 2026-10-18). Don't "fix" this to mirror the totals above.
@@ -804,10 +816,10 @@ namespace DocumentExtraction.Processing
         public virtual Invoice Finalize(Invoice data, LogHelper logBuilder, Dictionary<string, string>? additionalParam = null)
         {
             _logger.Info("Executing Finalize");
-            // Note: SetCountryDefaults must run here because Execute and Finalize are invoked on
+            // Note: SetTaxRates must run here because Execute and Finalize are invoked on
             // separate instances (see ProcessAttachments.ExecuteFile), so the TaxRate field set
             // during Execute does not survive into Finalize.
-            SetCountryDefaults(data.CountryCode);
+            SetTaxRates(data);
             // Additional parameters are applied once, up front, in InitializeDefaults (during Execute).
             // They are deliberately NOT re-processed here so non-idempotent flags are not applied twice.
 
@@ -899,7 +911,7 @@ namespace DocumentExtraction.Processing
             // pre-discount (gross) tax; a tax-EXCLUSIVE invoice carries an exclusive discount and reconciles
             // against the post-discount tax. Both collapse to the same goods total, so this is NOT literally
             // "tax before discount" for the exclusive branch - see GetPostDiscountPreTaxSubTotal.
-            double taxAmountBeforeDiscount = data.IsSubtotalTaxInclusive ? Math.Abs(invoiceTotalAfterTax - invoiceTotalBeforeTax) : taxAmount;
+            double taxAmountBeforeDiscount = data.IsSubtotalTaxInclusive ? invoiceTotalAfterTax - invoiceTotalBeforeTax : taxAmount; // negative on a negative credit note
 
             var totalDiscount = data.TotalDiscount;
             if (data.DocType == DocumentType.Type.CreditNote)
@@ -908,6 +920,7 @@ namespace DocumentExtraction.Processing
                 if (invoiceTotalBeforeTax < 0 && totalDiscount > 0) totalDiscount *= -1;  //credit note
                 if (invoiceTotalBeforeTax > 0 && totalDiscount < 0) totalDiscount *= -1;  //credit note
                 invoiceTotalAfterTax = GetRounding(invoiceTotalAfterTax - totalDiscount, data.DecimalPoint, MidpointRounding.AwayFromZero);
+                data.TotalDiscount = totalDiscount; // the same sign as the lines, for the subtotal below
             }
             //Overwrite extracted with recalculated data
             //Keep copy of original extracted totalAmount
@@ -990,7 +1003,7 @@ namespace DocumentExtraction.Processing
                 }
                 else
                 {
-                    discountPercentage = (invoiceDiscount / totalAfterDiscount) * 100;
+                    discountPercentage = (invoiceDiscount / Math.Abs(totalAfterDiscount)) * 100;
                 }
                 if (discountPercentage > 0)
                 {
@@ -1591,11 +1604,12 @@ namespace DocumentExtraction.Processing
                     (item.UnitPrice * item.Quantity + item.AdditionalFees + item.Freight) * discountMultiply // AdditionalFees have discount applied
                     :
                     (item.UnitPrice * item.Quantity) * discountMultiply + item.AdditionalFees + item.Freight;// AdditionalFees doesn't included in discount
-                //If for some reason calculated total is 0 but not extracted line total, then mismatch
+                //If for some reason calculated total is 0 but not extracted line total, then mismatch.
+                //A missing quantity or price says nothing about tax: the line's own flag still stands.
                 if (calculatedLineTotal == 0 && item.LineTotal != 0)
                 {
                     mismatch = true;
-                    return false;
+                    return hasTax;
                 }
 
 

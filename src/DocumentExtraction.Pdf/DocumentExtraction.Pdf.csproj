@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>DocumentExtraction.Pdf</RootNamespace>
@@ -13,6 +13,8 @@
     <PackageReference Include="PdfOxide" Version="0.3.78" />
     <!-- 6.2.4 is the last MIT release of PDFsharp (used by FontWidthInliner and sample PDF generation). -->
     <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <!-- Not used directly: replaces the 8.0.1 that PDFsharp brings in, which has known vulnerabilities. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 

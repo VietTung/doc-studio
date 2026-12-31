@@ -1,5 +1,5 @@
 # Multi-stage single-RID (linux-x64) build for Cloudflare Containers / Fly.io / Cloud Run / Docker.
-# Publishes both the .NET 9 stateless demo API and the built React SPA into wwwroot.
+# Publishes both the .NET 10 stateless demo API and the built React SPA into wwwroot.
 
 # 1. Build React SPA
 FROM node:22-alpine AS frontend
@@ -11,8 +11,8 @@ ARG VITE_API_BASE_URL=/api
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
 
-# 2. Build & publish .NET 9 API targeting linux-x64 only (trims multi-OS PdfOxide native binaries)
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS backend
+# 2. Build & publish .NET 10 API targeting linux-x64 only (trims multi-OS PdfOxide native binaries)
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
 WORKDIR /app
 COPY DocumentExtraction.sln ./
 COPY src/DocumentExtraction.Domain/DocumentExtraction.Domain.csproj src/DocumentExtraction.Domain/
@@ -32,7 +32,7 @@ RUN dotnet publish src/DocumentExtraction.Server/DocumentExtraction.Server.cspro
     -o /out
 
 # 3. Runtime image
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=backend /out ./
 

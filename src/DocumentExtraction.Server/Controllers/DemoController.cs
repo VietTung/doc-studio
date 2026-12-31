@@ -50,6 +50,8 @@ namespace DocumentExtraction.Server.Controllers
         {
             if (request == null || string.IsNullOrWhiteSpace(request.File))
                 return BadRequest(new { message = "A PDF file is required." });
+            if (!DemoRegion.TryResolve(request.Country, request.TaxRate, out _, out var regionError))
+                return BadRequest(new { message = regionError });
 
             try
             {
@@ -101,6 +103,8 @@ namespace DocumentExtraction.Server.Controllers
 
             if (request.Scenarios?.Any(s => string.IsNullOrWhiteSpace(s.CoreLogic) || !LogicClassResolver.IsKnown(s.CoreLogic)) == true)
                 return BadRequest(new { message = "Every scenario must specify a known core logic class." });
+            if (!DemoRegion.TryResolve(request.Country, request.TaxRate, out _, out var regionError))
+                return BadRequest(new { message = regionError });
 
             try
             {

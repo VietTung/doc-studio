@@ -78,8 +78,9 @@ namespace DocumentExtraction.Processing.Core
 
                     //Pre-discount exclusive subtotal (source of truth #1)
                     item.LineTotalTaxExclusive = GetCalclulatedLineTotal(data, item);
-                    //If unit price is tax exclusive but the line total is tax inclusive, reinterpret accordingly
-                    if (hasTax && mismatch)
+                    //If unit price is tax exclusive but the line total is tax inclusive, reinterpret accordingly.
+                    //With no quantity printed the mismatch is only that, and tells nothing about the total's basis.
+                    if (hasTax && mismatch && item.Quantity != 0)
                     {
                         item.LineTotalTaxInclusive = item.LineTotalTaxExclusive;
                         item.LineTotalTaxExclusive = item.LineTotalTaxExclusive / GetTaxMultiply();

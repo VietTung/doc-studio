@@ -214,6 +214,10 @@ namespace DocumentExtraction.Processing
             }
         }
 
+        /// <summary>True when the country has its own culture and tax rates here.</summary>
+        public static bool IsKnownCountry(string? countryCode) =>
+            countryCode != null && ApplicationConstant.COUNTRY_CULTURE_INFOS.ContainsKey(countryCode);
+
         public static double GetCountryTaxRate(string countryCode, out double? additionalTaxRate)
         {
             additionalTaxRate = null;

@@ -60,6 +60,17 @@ namespace DocumentExtraction.Tests.Golden
             });
         }
 
+        /// <summary>Each strategy works on its own copy: run after the others, it gives what it gives alone.</summary>
+        [TestCaseSource(nameof(Cases))]
+        public void StrategiesDoNotAffectEachOther(GoldenCase golden)
+        {
+            foreach (var attempt in Run(golden, InvoiceProcessor.AutoProcessors()).Attempts)
+            {
+                var alone = Run(golden, new List<CoreProcessor> { new() { Id = 0, KeyName = "Golden", ClassName = attempt.ClassName } }).Attempts.Single();
+                Assert.That(Describe(attempt.Succeeded, attempt.Invoice!).ToJsonString(), Is.EqualTo(Describe(alone.Succeeded, alone.Invoice!).ToJsonString()), attempt.ClassName);
+            }
+        }
+
         /// <summary>Guards the case list itself: a strategy no case selects is not really covered.</summary>
         [Test]
         public void EveryAutomaticStrategyIsSelectedByACase()
@@ -68,14 +79,14 @@ namespace DocumentExtraction.Tests.Golden
             Assert.That(InvoiceProcessor.AutoCoreLogics.Where(name => !selected.Contains(name)), Is.Empty);
         }
 
-        /// <summary>Correct one-line invoices through the API with the country and rate the UI sends (finding F1).</summary>
+        /// <summary>Correct one-line invoices through the API with the country and rate the UI sends.</summary>
         [TestCase("AUS", 10, null)]
         [TestCase("NZL", 15, null)]
-        [TestCase("UK", 20, "F1")]
+        [TestCase("UK", 20, null)]
         [TestCase("US", 0, null)]
         [TestCase("JPN", 10, null)]
         [TestCase("DEU", 19, null)]
-        [TestCase("DEU", 7, "F1")]
+        [TestCase("DEU", 7, null)]
         public async Task RequestedRate(string country, int rate, string? knownDefect)
         {
             string json = TemplateExtractionEnvelope.Build(new[] { GoldenCases.OneLineAtRate(rate) }, TemplateExtractionEnvelope.SourceAutoExtract, Array.Empty<string>());
@@ -83,14 +94,13 @@ namespace DocumentExtraction.Tests.Golden
             GoldenSnapshot.Verify($"api/rate-{country.ToLowerInvariant()}-{rate}", Describe(run, knownDefect));
         }
 
-        /// <summary>A credit note as extraction hands it over: the type is dropped on the way (finding F3).</summary>
+        /// <summary>A credit note as extraction hands it over: the type reaches the strategies and the response.</summary>
         [Test]
         public async Task CreditNoteThroughTheApi()
         {
             var credit = GoldenCases.All().Single(c => c.Name == "au-credit-note-negative").Invoice;
-            credit.DocType = "CREDITNOTE";
             string json = TemplateExtractionEnvelope.Build(new[] { credit }, TemplateExtractionEnvelope.SourceAutoExtract, Array.Empty<string>());
-            GoldenSnapshot.Verify("api/credit-note", Describe(await ProcessAsync(json, "AUS", 10), "F3"));
+            GoldenSnapshot.Verify("api/credit-note", Describe(await ProcessAsync(json, "AUS", 10), null));
         }
 
         /// <summary>The three demo PDFs from bytes to reconciled invoice.</summary>
@@ -135,7 +145,6 @@ namespace DocumentExtraction.Tests.Golden
         {
             var invoice = golden.Invoice.ToInvoice();
             invoice.CountryCode = golden.Country;
-            if (golden.IsCreditNote) invoice.DocType = DocumentType.Type.CreditNote;
             var attempts = new List<CoreProcessorAttempt>();
             var result = InvoiceProcessor.RunCoreProcessors(invoice, processors, false, Guid.Empty, new LogHelper(), "golden.json", tryAll: true, attempts: attempts);
             return (result, attempts);

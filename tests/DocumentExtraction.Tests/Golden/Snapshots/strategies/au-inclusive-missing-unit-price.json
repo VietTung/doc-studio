@@ -27,7 +27,7 @@
     },
     "TaxExclusiveCalculateUnitPrice": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": -16.5,
       "subTotal": 165,
       "tax": 16.5,
@@ -61,10 +61,10 @@
     },
     "TaxExclusiveForLiquorUsingBasePrice": {
       "succeeded": false,
-      "confidence": 0.8,
-      "rounding": 61,
+      "confidence": 0.68,
+      "rounding": 50.6,
       "subTotal": 104,
-      "tax": 0,
+      "tax": 10.4,
       "discount": 0,
       "freight": 0,
       "total": 165,
@@ -73,22 +73,22 @@
           "code": "A",
           "quantity": 10,
           "unitExclusive": 10,
-          "unitInclusive": 10,
+          "unitInclusive": 11,
           "totalExclusive": 100,
-          "totalInclusive": 100,
+          "totalInclusive": 110,
           "discount": 0,
-          "tax": 0,
+          "tax": 10,
           "accurate": true
         },
         {
           "code": "B",
           "quantity": 2,
           "unitExclusive": 2,
-          "unitInclusive": 2,
+          "unitInclusive": 2.2,
           "totalExclusive": 4,
-          "totalInclusive": 4,
+          "totalInclusive": 4.4,
           "discount": 0,
-          "tax": 0,
+          "tax": 0.4,
           "accurate": true
         }
       ]

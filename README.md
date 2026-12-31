@@ -1,6 +1,6 @@
 # Invoice Extraction Studio
 
-A stateless, deterministic **PDF invoice extraction and tax-reconciliation engine** built with **.NET 9**, **PdfOxide** (native Rust PDF parser), and a **React 19** interactive visual studio.
+A stateless, deterministic **PDF invoice extraction and tax-reconciliation engine** built with **.NET 10**, **PdfOxide** (native Rust PDF parser), and a **React 19** interactive visual studio.
 
 Upload any text-based PDF invoice - or try the built-in synthetic samples - to run zero-shot table detection, inspect colour-coded coordinate bounding boxes directly on the PDF, draw custom regions on the fly, and reconcile line items across **Tax-Exclusive** and **Tax-Inclusive** accounting modes with full confidence breakdowns.
 
@@ -66,8 +66,8 @@ Document types are modelled in `DocumentExtraction.Domain/DataTransfer/DocumentT
 | Document Type | Status | Notes |
 | --- | --- | --- |
 | **Invoice** | Supported | Primary pipeline target - single-page and multi-page tax invoices with line-item tables, discounts, freight, and GST/VAT/special-tax columns. |
-| **Credit Note** | Supported | Handled through the same extraction and reconciliation core, supporting negative quantities/totals and tax adjustments. |
-| **Statement** | Out of Scope (TBD) | Account summaries / multi-invoice statements have distinct layouts without standard unit-price tables and are currently ignored. |
+| **Credit Note** | Supported | Recognised by its printed title ("Credit Note", "Adjustment Note", "Credit Memo", ...) or a negative total. Lines, tax and total are returned as positive figures whether they were printed negative or positive; the subtotal keeps its printed sign. |
+| **Statement** | Out of Scope (TBD) | A page titled "Statement" is labelled as one, but there is no statement-specific extraction or balance check yet. |
 | **Unknown** | Ignored | Non-invoice attachments fail the table/header gates cleanly without fabricating line items. |
 
 ---
@@ -118,7 +118,7 @@ Tax                  = (LineTotal (Inc) - LineTotal (Exc)) * (1 - Discount%)
 
 ### The 6 Core Auto-Reconciliation Strategies
 
-In **Auto** mode, `InvoiceProcessor` evaluates up to 6 core strategies and selects the first strategy that reconciles within the rounding tolerance (`|rounding| < 1.00`):
+In **Auto** mode, `InvoiceProcessor` tries up to 6 core strategies. Of those that reconcile within the rounding tolerance (`|rounding| < 1.00`), it selects the one that agrees best with the printed figures (tax, subtotal, tax basis, and the printed quantities and prices). On a tie, the earlier one in this table wins:
 
 | Strategy | Tax Basis | Source of Truth | Recalculated Field |
 | --- | --- | --- | --- |
@@ -128,6 +128,8 @@ In **Auto** mode, `InvoiceProcessor` evaluates up to 6 core strategies and selec
 | `TaxInclusiveCalculateQuantity` | Inclusive | `UnitPrice` & `LineTotal` | `Quantity` |
 | `TaxExclusiveCalculateUnitPrice` | Exclusive | `Quantity` & `LineTotal` | `UnitPrice` |
 | `TaxInclusiveCalculateUnitPrice` | Inclusive | `Quantity` & `LineTotal` | `UnitPrice` |
+
+**Country and tax rate:** the requested rate is the one used. Without one, the country's standard rate applies. A country the engine has no rate for is processed as `UNIVERSAL` and needs an explicit rate; leaving it out, or sending one outside 0-100, returns `400 Bad Request`. One rate applies to the whole document, so invoices mixing two non-zero rates are not supported yet.
 
 Additional specialized processors (`TaxExclusiveNoSubtotal`, `TaxInclusiveNoSubtotal`, and `TaxExclusiveForLiquorUsingBasePrice`) are also available in the UI's **Custom Scenarios** comparator along with configurable per-strategy parameters.
 
@@ -174,8 +176,8 @@ Confidence = 0.40 * LineItemsScore + 0.40 * TaxScore + 0.20 * RoundingScore
 
 | Component | Weight | Formula & Behavior |
 | --- | ---: | --- |
-| **Line Items** | **40%** | `accurateLines / totalLines` - share of line items passing validation (`0` if no line items exist). |
-| **Tax Accuracy** | **40%** | `1 - min(|declaredTax - sum(lineTax)| / max(|declaredTax|, |sum(lineTax)|), 1)` - compares header tax against summed line tax. Valid GST-free invoices (`0` vs `0`) receive full credit rather than `NaN`. |
+| **Line Items** | **40%** | `accurateLines / totalLines` (`0` if no line items exist). **Current limitation:** no strategy marks a line as inaccurate yet, so any invoice with line items gets the full 40%. |
+| **Tax Accuracy** | **40%** | `1 - min(|printedTax - calculatedTax| / max(|printedTax|, |calculatedTax|), 1)` - compares the tax printed on the document with the tax calculated from lines, freight and fees. Valid GST-free invoices (`0` vs `0`) receive full credit rather than `NaN`. |
 | **Rounding** | **20%** | `1 - min(|rounding|, 1)` - measures variance between recalculated grand total and printed total. Every **\$0.01** of rounding drift reduces total confidence by `0.002`; variance `>= \$1.00` scores `0` on this component. |
 
 In auto-processed runs, an invoice must satisfy `AcceptedConfidence` (default `1.00`) to clear without manual review.
@@ -184,8 +186,8 @@ In auto-processed runs, an invoice must satisfy `AcceptedConfidence` (default `1
 
 ## Tech Stack
 
-### Backend (`.NET 9`)
-- **Runtime & Web API:** ASP.NET Core on `.NET 9.0` (`DocumentExtraction.Server`) with Swagger/OpenAPI (dev), configurable CORS, `X-Robots-Tag: noindex, nofollow` middleware, and per-IP fixed-window rate limiting.
+### Backend (`.NET 10`)
+- **Runtime & Web API:** ASP.NET Core on `.NET 10.0` (`DocumentExtraction.Server`) with Swagger/OpenAPI (dev), configurable CORS, `X-Robots-Tag: noindex, nofollow` middleware, and per-IP fixed-window rate limiting.
 - **PDF Geometry Engine:** [`PdfOxide` `0.3.78`](https://www.nuget.org/packages/PdfOxide) - high-performance native Rust PDF parser invoked via P/Invoke through an explicit `IPdfTextReader` abstraction and lifetime-managed native shim.
 - **PDF Utilities & Fixtures:** [`PDFsharp` `6.2.4`](https://www.nuget.org/packages/PDFsharp) (MIT) - used for font-width inlining and generating synthetic test invoices.
 - **Core Libraries:** `DocumentExtraction.Domain` (entities, DTOs, `FieldSpecCatalog`, `ColumnAssigner`, `LineItemTaxIndicator`), `DocumentExtraction.Pdf` (auto-detect, header detector, template engine, `ExtractionScorer`), and `DocumentExtraction.Processing` (core tax processors, `InvoiceProcessor`, `InvoiceConfidence`).
@@ -199,7 +201,7 @@ In auto-processed runs, an invoice must satisfy `AcceptedConfidence` (default `1
 - **Responsive Layout:** 3-tier `ResizeObserver` layout (Desktop horizontal split, Tablet stacked split, Mobile compact stepper with `PDF & Samples` / `Results & Tables` toggle).
 
 ### Build, Container & CI/CD
-- **Container:** Multi-stage `Dockerfile` building the React SPA (`node:22-alpine`) and publishing a single-RID **`linux-x64`** `.NET 9` image (stripping multi-OS `PdfOxide` native libraries for a lean container footprint) with an HTTP `/api/health` healthcheck.
+- **Container:** Multi-stage `Dockerfile` building the React SPA (`node:22-alpine`) and publishing a single-RID **`linux-x64`** `.NET 10` image (stripping multi-OS `PdfOxide` native libraries for a lean container footprint) with an HTTP `/api/health` healthcheck.
 - **CI/CD:** GitHub Actions workflow running `dotnet test`, React typecheck + Vite build, and keyless OIDC deployment to Google Cloud Run (`australia-southeast2`).
 
 ---
@@ -240,7 +242,7 @@ All `/api/demo/*` routes are rate-limited (`429 Too Many Requests` on burst) and
 ## Running Locally & Testing
 
 ### Prerequisites
-- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [Node.js 22+](https://nodejs.org/)
 
 ### 1. Run the test suite

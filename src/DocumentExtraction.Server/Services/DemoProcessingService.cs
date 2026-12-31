@@ -25,9 +25,8 @@ namespace DocumentExtraction.Server.Services
 
         public async Task<DemoProcessResponse> ProcessAsync(DemoProcessRequest request)
         {
-            string countryCode = NormalizeCountryCode(request.Country);
-            int taxRate = request.TaxRate ?? DefaultTaxForCountry(countryCode);
-            var dataSource = new DemoProcessingDataSource(countryCode, taxRate);
+            var region = DemoRegion.Resolve(request.Country, request.TaxRate);
+            var dataSource = new DemoProcessingDataSource(region.CountryCode, region.TaxRate);
 
             var processor = new InvoiceProcessor(
                 dataSource,
@@ -138,29 +137,6 @@ namespace DocumentExtraction.Server.Services
                 ProcessStatus = a.ProcessStatus.ToString(),
                 Log = a.Log,
             }).ToList(),
-        };
-
-        private static string NormalizeCountryCode(string? country)
-        {
-            string code = (country ?? string.Empty).Trim().ToUpperInvariant();
-            return code switch
-            {
-                "" or "AU" or "AUS" => ApplicationConstant.COUNTRY_CODES.AUSTRALIA,
-                "NZ" or "NZL" => ApplicationConstant.COUNTRY_CODES.NEWZEALAND,
-                "DE" or "DEU" => ApplicationConstant.COUNTRY_CODES.GERMANY,
-                "VN" or "VNM" => ApplicationConstant.COUNTRY_CODES.VIETNAM,
-                "NO" or "NB" => ApplicationConstant.COUNTRY_CODES.NORWAY,
-                "JP" or "JPN" => ApplicationConstant.COUNTRY_CODES.JAPAN,
-                _ => ApplicationConstant.COUNTRY_CODES.AUSTRALIA,
-            };
-        }
-
-        private static int DefaultTaxForCountry(string countryCode) => countryCode switch
-        {
-            ApplicationConstant.COUNTRY_CODES.NEWZEALAND => ApplicationConstant.DEFAULT_TAX_RATE.NZL,
-            ApplicationConstant.COUNTRY_CODES.GERMANY => (int)ApplicationConstant.DEFAULT_TAX_RATE.DEU,
-            ApplicationConstant.COUNTRY_CODES.NORWAY => ApplicationConstant.DEFAULT_TAX_RATE.NORWAY_NORMAL_RATE,
-            _ => ApplicationConstant.DEFAULT_TAX_RATE.AUS,
         };
 
         /// <summary>In-memory data source that never hits SQL and synthesizes a generic supplier profile.</summary>

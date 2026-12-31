@@ -1,5 +1,5 @@
 {
-  "knownDefect": "F3",
+  "knownDefect": null,
   "selected": "TaxExclusive",
   "succeeded": [
     "TaxExclusive",
@@ -7,34 +7,34 @@
     "TaxExclusiveCalculateUnitPrice"
   ],
   "country": "AUS",
-  "docType": "Invoice",
+  "docType": "CreditNote",
   "confidence": 1,
   "rounding": 0,
   "subTotal": -150,
-  "tax": -15,
+  "tax": 15,
   "discount": 0,
-  "total": -165,
+  "total": 165,
   "lines": [
     {
       "code": "A",
-      "quantity": -10,
+      "quantity": 10,
       "unitExclusive": 10,
       "unitInclusive": 11,
-      "totalExclusive": -100,
-      "totalInclusive": -110,
+      "totalExclusive": 100,
+      "totalInclusive": 110,
       "discount": 0,
-      "tax": -10,
+      "tax": 10,
       "accurate": true
     },
     {
       "code": "B",
-      "quantity": -2,
+      "quantity": 2,
       "unitExclusive": 25,
       "unitInclusive": 27.5,
-      "totalExclusive": -50,
-      "totalInclusive": -55,
+      "totalExclusive": 50,
+      "totalInclusive": 55,
       "discount": 0,
-      "tax": -5,
+      "tax": 5,
       "accurate": true
     }
   ]

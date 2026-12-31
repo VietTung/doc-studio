@@ -1,11 +1,11 @@
 {
-  "knownDefect": "F10",
-  "selected": "TaxExclusiveCalculateQuantity",
+  "knownDefect": null,
+  "selected": "TaxInclusiveCalculateQuantity",
   "selectedStatus": "Processed",
   "results": {
     "TaxExclusive": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.62,
       "rounding": 49.5,
       "subTotal": 55,
       "tax": 5.5,
@@ -51,7 +51,7 @@
     },
     "TaxExclusiveCalculateUnitPrice": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": -11,
       "subTotal": 110,
       "tax": 11,
@@ -74,7 +74,7 @@
     },
     "TaxExclusiveForLiquorUsingBasePrice": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.5,
       "rounding": 82.5,
       "subTotal": 25,
       "tax": 2.5,
@@ -108,7 +108,7 @@
     },
     "TaxInclusive": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.6,
       "rounding": 55,
       "subTotal": 50,
       "tax": 5,

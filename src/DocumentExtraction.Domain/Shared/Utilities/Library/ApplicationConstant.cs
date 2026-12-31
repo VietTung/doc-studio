@@ -71,6 +71,8 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
             public const string VIETNAM = "VN";
             public const string NORWAY = "NB";
             public const string JAPAN = "JP";
+            /// <summary>A country with no rules of its own here: the tax rate must come with the invoice.</summary>
+            public const string UNIVERSAL = "UNIVERSAL";
         }
 
         public static class COUNTRY_CULTURE_INFO_CODES

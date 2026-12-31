@@ -43,7 +43,7 @@ namespace DocumentExtraction.Processing.Core
             // This should only be used when unit price is tax inclusive and line total is tax inclusive
             _logger.Info("Executing InvoiceTaxInclusive");
             data.IsSubtotalTaxInclusive = true;
-            SetCountryDefaults(data.CountryCode);
+            SetTaxRates(data);
             InitializeDefaults(data, logBuilder, additionalParam, _logger);
 
             var lineItems = data.LineItems;

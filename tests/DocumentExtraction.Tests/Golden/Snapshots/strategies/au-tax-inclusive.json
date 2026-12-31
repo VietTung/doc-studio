@@ -5,7 +5,7 @@
   "results": {
     "TaxExclusive": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": -16.5,
       "subTotal": 165,
       "tax": 16.5,
@@ -39,7 +39,7 @@
     },
     "TaxExclusiveCalculateQuantity": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": -16.5,
       "subTotal": 165,
       "tax": 16.5,
@@ -73,7 +73,7 @@
     },
     "TaxExclusiveCalculateUnitPrice": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": -16.5,
       "subTotal": 165,
       "tax": 16.5,
@@ -107,7 +107,7 @@
     },
     "TaxExclusiveForLiquorUsingBasePrice": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.68,
       "rounding": 50.6,
       "subTotal": 104,
       "tax": 10.4,

@@ -60,14 +60,15 @@ namespace DocumentExtraction.Domain.Entities
             Description = description;
             UnitPriceTaxInclusive = unitPriceTaxInclusive;
             UnitPriceTaxExclusive = unitPriceTaxExclusive;
-            SectionQuantity = sectionQuantity;
+            // Copies: Quantity, Discount and AdditionalFees write into these, and every strategy works on its own line.
+            SectionQuantity = sectionQuantity.Copy();
             Quantity = quantity;
             LineTotalTaxInclusive = lineTotalTaxInclusive;
             LineTotalTaxExclusive = lineTotalTaxExclusive;
             Tax = tax;
-            SectionDiscount = sectionDiscount;
+            SectionDiscount = sectionDiscount.Copy();
             Discount = discount;
-            SectionAdditionalFee = sectionAdditionalFee;
+            SectionAdditionalFee = sectionAdditionalFee.Copy();
             AdditionalFees = additionalFees;
             LineTotal = lineTotal;
             IsAccurate = isAccurate;

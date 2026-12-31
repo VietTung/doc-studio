@@ -37,6 +37,7 @@ namespace DocumentExtraction.Domain.DataTransfer
             EmailAttachmentId = invoice.EmailAttachmentId;
             SupplierABN = invoice.SupplierABN;
             CountryCode = invoice.CountryCode;
+            DocType = invoice.DocType;
             InvoiceNumber = invoice.InvoiceNumber;
             InvoiceDate = invoice.InvoiceDate;
             CreateDate = invoice.CreateDate;

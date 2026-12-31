@@ -31,7 +31,7 @@ namespace DocumentExtraction.Processing.Core
         public override Invoice Execute(Invoice data, LogHelper logBuilder, Dictionary<string, string>? additionalParam = null)
         {
             _logger.Info("Executing Invoice Tax Exclusive");
-            SetCountryDefaults(data.CountryCode);
+            SetTaxRates(data);
             ApplyWeightOrVolumeQuantity(data);
             data.IsSubtotalTaxInclusive = false;
             //Initiate default param

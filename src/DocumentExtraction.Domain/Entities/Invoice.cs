@@ -19,7 +19,8 @@ namespace DocumentExtraction.Domain.Entities
         // TaxExclusiveFreight / TaxInclusiveFreight). Populated by the summary-scope handler in Finalize.
         public double TaxExclusiveAdditionalFee { get; set; }
         public double TaxInclusiveAdditionalFee { get; set; }
-        public double TaxRate { get; set; }
+        /// <summary>The tax rate (percent) to reconcile with; null uses the country's standard rate. 0 is a rate, not "unset".</summary>
+        public double? TaxRate { get; set; }
         public double CalculatedLinesTotal { get; set; }
         public int DecimalPoint { get; set; } = twoDecimalPlaces;
         public int DecimalPointQuantity { get; set; } = threeDecimalPlaces;
@@ -49,6 +50,12 @@ namespace DocumentExtraction.Domain.Entities
         }
 
         #endregion
+
+        /// <summary>The totals as printed, set once before the first strategy runs; null until then.</summary>
+        public PrintedTotals? Printed { get; private set; }
+
+        /// <summary>Records the current totals as the printed ones. Later calls change nothing.</summary>
+        public void KeepPrintedTotals() => Printed ??= PrintedTotals.From(this);
 
         #region fields influenced by logic processing
         public bool IsDiscountPercentage { get; set; } = false;
@@ -197,12 +204,13 @@ namespace DocumentExtraction.Domain.Entities
                invoice.UserNotes
            )
         {
+            Printed = invoice.Printed;
         }
 
         public Invoice(Guid emailAttachmentId, string supplierABN, string countryCode, DocumentType.Type documentType, ProcessStatusType processStatus,
             string invoiceNumber, DateOnly invoiceDate, double totalAmount, DateTime lastUpdatedDateTime, DateTime createdDate, int invoiceId, IList<LineItem> lineItems,
             string? memo, DateTime? resetDate, double? subTotal, string? referenceNumber, string? supplierName, string? orderReferenceNumber, DateOnly dueDate, string? bSB,
-            string? bankAccount, double freight, string? deliverTo, double taxExclusiveFreight, double taxInclusiveFreight, double taxRate, double totalTax, double calculatedLinesTotal,
+            string? bankAccount, double freight, string? deliverTo, double taxExclusiveFreight, double taxInclusiveFreight, double? taxRate, double totalTax, double calculatedLinesTotal,
             double totalDiscount, double rounding, int decimalPoint, int decimalPointQuantity, int decimalPointUnitPrice, int decimalPointDiscount, int decimalPointSubtotal,
             int decimalPointTax, bool isDiscountPercentage, bool isDiscountIncludeAdditionalFee, bool isTaxIncludeAdditionalFee, byte freightTaxType, byte additionalFeeTaxType,
             bool isTaxInclusive, List<string> abns,
@@ -215,6 +223,7 @@ namespace DocumentExtraction.Domain.Entities
         {
 
             LineItems = lineItems;
+            DocType = documentType;
             TaxRate = taxRate;
             CalculatedLinesTotal = calculatedLinesTotal;
             DecimalPoint = decimalPoint;

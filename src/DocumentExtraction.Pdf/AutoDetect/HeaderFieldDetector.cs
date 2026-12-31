@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Text.RegularExpressions;
 using DocumentExtraction.Pdf.Abstractions;
 using DocumentExtraction.Pdf.Common;
+using DocumentExtraction.Pdf.Core;
 using DocumentExtraction.Domain.Mapping;
 
 namespace DocumentExtraction.Pdf.AutoDetect
@@ -60,6 +61,16 @@ namespace DocumentExtraction.Pdf.AutoDetect
             "printed_date", "print_date", "date_printed",
         };
 
+        /// <summary>
+        /// Used on credit notes only, before the invoice labels: a credit note also prints the number of the invoice it
+        /// credits, and an invoice may print the number of a credit note.
+        /// </summary>
+        private static readonly HashSet<string> CreditNoteNumberLabels = new()
+        {
+            "credit_note_no", "credit_note_number", "credit_note_#", "credit_note", "credit_no", "credit_number", "credit_memo_no",
+            "credit_memo_number", "adjustment_note_no", "adjustment_note_number", "adjustment_note", "cn_no", "cn_number",
+        };
+
         private static readonly HashSet<string> OtherDateLabels = new()
         {
             "ship_date", "shipped_date", "date_shipped", "shipping_date", "delivery_date", "date_delivered", "delivered_date",
@@ -102,7 +113,8 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 },
                 [HeaderField.TotalTax] = new()
                 {
-                    "gst", "gst_amount", "total_gst", "gst_total", "tax", "total_tax", "tax_amount", "gst_10%", "plus_gst", "add_gst", "gst_(10%)",
+                    "gst", "gst_amount", "total_gst", "gst_total", "tax", "total_tax", "tax_amount", "plus_gst", "add_gst",
+                    "vat", "vat_amount", "total_vat", "vat_total", "plus_vat", "add_vat",
                 },
                 [HeaderField.DueDate] = new(FieldSpecCatalog.Summary.DueDate.Keywords)
                 {
@@ -120,7 +132,8 @@ namespace DocumentExtraction.Pdf.AutoDetect
         }
 
         /// <summary>The fields found on the page, at most one per field. <paramref name="table"/> limits where totals are looked for.</summary>
-        public static IReadOnlyList<DetectedHeaderField> Detect(IPdfTextReader reader, int pageIndex, DetectedTable? table)
+        public static IReadOnlyList<DetectedHeaderField> Detect(IPdfTextReader reader, int pageIndex, DetectedTable? table,
+            PdfDocumentType kind = PdfDocumentType.INVOICE)
         {
             var rows = LineItemTableDetector.BuildRows(reader.ExtractWordInfos(pageIndex))
                 .Select(r => new Line(r.Y, r.Top, r.FontSize, r.Cells.SelectMany(c => c.Words ?? new[] { c }).OrderBy(w => w.X).ToList()))
@@ -134,7 +147,10 @@ namespace DocumentExtraction.Pdf.AutoDetect
             foreach (HeaderField field in Enum.GetValues<HeaderField>())
             {
                 bool isTotal = field is HeaderField.SubTotal or HeaderField.TotalTax or HeaderField.TotalAmount;
-                var hit = Find(field, Labels[field], rows, isTotal, tableTop, tableBottom);
+                DetectedHeaderField? hit = null;
+                if (field == HeaderField.InvoiceNumber && kind == PdfDocumentType.CREDIT_NOTE)
+                    hit = Find(field, CreditNoteNumberLabels, rows, isTotal, tableTop, tableBottom);
+                hit ??= Find(field, Labels[field], rows, isTotal, tableTop, tableBottom);
                 if (hit == null && field == HeaderField.InvoiceDate)
                     hit = Find(field, InvoiceDateFallbackLabels, rows, isTotal, tableTop, tableBottom);
                 if (hit != null) found.Add(hit);
@@ -222,8 +238,12 @@ namespace DocumentExtraction.Pdf.AutoDetect
             return false;
         }
 
+        // A rate printed inside a tax label: "GST (10%):", "VAT 20%", "15% GST".
+        private static readonly Regex RateInLabel = new(@"\(?\d+(?:\.\d+)?\s?%\)?", RegexOptions.Compiled);
+
         private static bool IsLabel(HashSet<string> set, string text)
         {
+            if (set == Labels[HeaderField.TotalTax]) text = RateInLabel.Replace(text, string.Empty);
             foreach (var variant in LineItemTableDetector.HeaderVariants(text))
                 if (set.Contains(variant)) return true;
             return false;

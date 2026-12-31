@@ -1,6 +1,6 @@
 {
-  "knownDefect": "F10",
-  "selected": "TaxExclusiveCalculateQuantity",
+  "knownDefect": null,
+  "selected": "TaxInclusiveCalculateQuantity",
   "selectedStatus": "Processed",
   "results": {
     "TaxExclusive": {
@@ -15,11 +15,11 @@
       "lines": []
     },
     "TaxExclusiveCalculateQuantity": {
-      "succeeded": true,
-      "confidence": 1,
-      "rounding": 0,
+      "succeeded": false,
+      "confidence": 0.76,
+      "rounding": -16.5,
       "subTotal": 165,
-      "tax": 0,
+      "tax": 16.5,
       "discount": 0,
       "freight": 0,
       "total": 165,
@@ -28,29 +28,29 @@
           "code": "A",
           "quantity": 10,
           "unitExclusive": 11,
-          "unitInclusive": 11,
+          "unitInclusive": 12.1,
           "totalExclusive": 110,
-          "totalInclusive": 110,
+          "totalInclusive": 121,
           "discount": 0,
-          "tax": 0,
+          "tax": 11,
           "accurate": true
         },
         {
           "code": "B",
           "quantity": 2,
           "unitExclusive": 27.5,
-          "unitInclusive": 27.5,
+          "unitInclusive": 30.25,
           "totalExclusive": 55,
-          "totalInclusive": 55,
+          "totalInclusive": 60.5,
           "discount": 0,
-          "tax": 0,
+          "tax": 5.5,
           "accurate": true
         }
       ]
     },
     "TaxExclusiveCalculateUnitPrice": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": -16.5,
       "subTotal": 165,
       "tax": 16.5,
@@ -119,8 +119,8 @@
       "succeeded": true,
       "confidence": 1,
       "rounding": 0,
-      "subTotal": 165,
-      "tax": 0,
+      "subTotal": 150,
+      "tax": 15,
       "discount": 0,
       "freight": 0,
       "total": 165,
@@ -128,23 +128,23 @@
         {
           "code": "A",
           "quantity": 10,
-          "unitExclusive": 11,
+          "unitExclusive": 10,
           "unitInclusive": 11,
-          "totalExclusive": 110,
+          "totalExclusive": 99.99,
           "totalInclusive": 110,
           "discount": 0,
-          "tax": 0,
+          "tax": 10,
           "accurate": true
         },
         {
           "code": "B",
           "quantity": 2,
-          "unitExclusive": 27.5,
+          "unitExclusive": 24.999,
           "unitInclusive": 27.5,
-          "totalExclusive": 55,
+          "totalExclusive": 49.99,
           "totalInclusive": 55,
           "discount": 0,
-          "tax": 0,
+          "tax": 5,
           "accurate": true
         }
       ]

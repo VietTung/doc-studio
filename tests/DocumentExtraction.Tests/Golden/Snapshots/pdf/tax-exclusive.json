@@ -4,7 +4,8 @@
   "succeeded": [
     "TaxExclusive",
     "TaxExclusiveCalculateQuantity",
-    "TaxExclusiveCalculateUnitPrice"
+    "TaxInclusiveCalculateQuantity",
+    "TaxInclusiveCalculateUnitPrice"
   ],
   "country": "AUS",
   "docType": "Invoice",

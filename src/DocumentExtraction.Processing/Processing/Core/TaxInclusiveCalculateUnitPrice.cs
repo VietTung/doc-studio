@@ -35,7 +35,7 @@ namespace DocumentExtraction.Processing.Core
         /// </summary>
         public override Invoice Execute(Invoice data, LogHelper logBuilder, Dictionary<string, string>? additionalParam = null)
         {
-            SetCountryDefaults(data.CountryCode);
+            SetTaxRates(data);
             ApplyWeightOrVolumeQuantity(data);
             bool applyTaxToAllLineItems = ApplyTaxToAllLineItems(data);
             _logger.Info("Executing Invoice Tax Inclusive Calculate Unit Price");

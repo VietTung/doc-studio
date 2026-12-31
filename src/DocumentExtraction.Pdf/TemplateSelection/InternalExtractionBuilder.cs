@@ -12,7 +12,8 @@ namespace DocumentExtraction.Pdf.TemplateSelection
     public static class InternalExtractionBuilder
     {
         /// <param name="cells">The lines' cells by line UID; a line without an entry had no tax column (flags unknown).</param>
-        public static List<ExtractedInvoice> From(IEnumerable<InvoiceCTB> invoices, IReadOnlyDictionary<Guid, LineTaxCells>? cells)
+        /// <param name="taxRate">The rate the document was read with, as a fraction: what a line's printed tax is compared with.</param>
+        public static List<ExtractedInvoice> From(IEnumerable<InvoiceCTB> invoices, IReadOnlyDictionary<Guid, LineTaxCells>? cells, double taxRate = 0.10)
         {
             var list = new List<ExtractedInvoice>();
             foreach (var ctb in invoices)
@@ -71,7 +72,7 @@ namespace DocumentExtraction.Pdf.TemplateSelection
                     line.ReadDiscountKind();
                     invoice.LineItems.Add(line);
                 }
-                invoice.ClassifyLines();
+                invoice.ClassifyLines(taxRate);
                 list.Add(invoice);
             }
             return list;

@@ -377,6 +377,7 @@ namespace DocumentExtraction.Processing.Pipeline
                 if (supplier != null)
                 {
                     invoice.CountryCode = supplier.Country;
+                    invoice.TaxRate = supplier.TaxPercentage;
                     invoice.SupplierABN = supplier.SupplierABN;
                     _logger.LogInformation("Supplier found for invoice {FileName}", fileName);
                     // Processors asked for by the request replace the supplier's saved ones.
@@ -526,8 +527,9 @@ namespace DocumentExtraction.Processing.Pipeline
 
         /// <summary>
         /// Pure core-processor evaluation: runs each core processor's Execute/Finalize over a copy of
-        /// <paramref name="invoice"/>, tracks the nearest-accurate result by rounding variance, and selects
-        /// the outcome. Performs NO API/DB I/O — required side effects (persisting a discovered default
+        /// <paramref name="invoice"/>, and selects among those that balance the one agreeing best with the printed
+        /// figures (<see cref="PrintedAgreement"/>; the earlier one when equal). When none balances, the nearest by
+        /// rounding variance is returned. Performs NO API/DB I/O — required side effects (persisting a discovered default
         /// processor, flagging manual intervention) are surfaced on the returned
         /// <see cref="CoreProcessorRunResult"/> for the caller to apply. This keeps the calculation path
         /// unit-testable without a live API or SQL: build an <see cref="Invoice"/> from a JSON fixture,
@@ -540,7 +542,7 @@ namespace DocumentExtraction.Processing.Pipeline
         /// <param name="logBuilder">Log accumulator; written into the returned invoice's Memo.</param>
         /// <param name="fileName">File name, used for logging only.</param>
         /// <param name="requestParameters">JSON params applied to a processor that defines none (requests only; production passes none).</param>
-        /// <param name="tryAll">Run the processors after the first success too, to report them; the selection is unchanged.</param>
+        /// <param name="tryAll">Run every processor, to report them all, instead of stopping at one nothing can beat; the selection is unchanged.</param>
         /// <param name="attempts">When given, receives one entry per processor run.</param>
         public static CoreProcessorRunResult RunCoreProcessors(
             Invoice invoice,
@@ -556,9 +558,11 @@ namespace DocumentExtraction.Processing.Pipeline
         {
             logger ??= NullLogger.Instance;
             string source = invoice.IsProcessedUsingRawExtraction ? "raw" : "structured";
+            invoice.KeepPrintedTotals();
             double minVariance = double.MaxValue;
             Invoice nearestAccurateInvoice = new Invoice(invoice);
-            CoreProcessorRunResult? firstSuccess = null;
+            CoreProcessorRunResult? best = null;
+            PrintedAgreement bestAgreement = default;
             foreach (var coreProcessor in coreProcessors)
             {
                 int logStart = logBuilder.ToString().Length;
@@ -618,7 +622,7 @@ namespace DocumentExtraction.Processing.Pipeline
                     logBuilder.AppendError($"Core processor {coreProcessor.ClassName} results in no line item");
                     extractedInvoice.ProcessStatus = Invoice.ProcessStatusType.ProcessFailed;
                     Record(extractedInvoice, false);
-                    if (firstSuccess != null)
+                    if (best != null)
                     {
                         continue;
                     }
@@ -636,7 +640,7 @@ namespace DocumentExtraction.Processing.Pipeline
                 {
                     logBuilder.AppendInfo($"Rounding {extractedInvoice.RoundingAmount}");
                     Record(extractedInvoice, false);
-                    if (firstSuccess == null && minVariance > Math.Abs(extractedInvoice.RoundingAmount))
+                    if (best == null && minVariance > Math.Abs(extractedInvoice.RoundingAmount))
                     {
                         //Assign invoice rounding status in this step (to keep nearest accurate invoice + consider extract failed workflow)
                         minVariance = Math.Abs(extractedInvoice.RoundingAmount);
@@ -646,11 +650,16 @@ namespace DocumentExtraction.Processing.Pipeline
                 }
                 else
                 {
-                    if (firstSuccess != null)
+                    var agreement = PrintedAgreement.Of(extractedInvoice, coreProcessor.ClassName);
+                    if (best != null && agreement.CompareTo(bestAgreement) >= 0)
                     {
-                        // Reported only: the first success stays the selection.
+                        // Reported only: an earlier result agrees with the printed figures at least as well.
                         Record(extractedInvoice, true);
                         continue;
+                    }
+                    if (best != null)
+                    {
+                        logBuilder.AppendInfo($"{coreProcessor.ClassName} agrees better with the printed figures than the result selected so far");
                     }
                     extractedInvoice.ProcessStatus = isUsingDefaultProcessors ? Invoice.ProcessStatusType.AutoProcessed : Invoice.ProcessStatusType.Processed;
                     CoreProcessor? processorToPersist = null;
@@ -667,16 +676,17 @@ namespace DocumentExtraction.Processing.Pipeline
                     extractedInvoice.EmailAttachmentId = emailAttachmentGuid;
                     extractedInvoice.Memo = logBuilder.ToString();
                     Record(extractedInvoice, true);
-                    firstSuccess = new CoreProcessorRunResult(extractedInvoice, processorToPersist, requiresIntervention: false);
-                    if (!tryAll)
+                    best = new CoreProcessorRunResult(extractedInvoice, processorToPersist, requiresIntervention: false);
+                    bestAgreement = agreement;
+                    if (!tryAll && agreement.IsPerfect)
                     {
-                        return firstSuccess;
+                        return best;
                     }
                 }
             }
-            if (firstSuccess != null)
+            if (best != null)
             {
-                return firstSuccess;
+                return best;
             }
             //If all core processors failed (due to rounding issue), get the most 'accurate' invoice with memo
             nearestAccurateInvoice.EmailAttachmentId = emailAttachmentGuid;

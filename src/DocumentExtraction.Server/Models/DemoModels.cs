@@ -27,7 +27,7 @@ namespace DocumentExtraction.Server.Models
         public string File { get; set; } = string.Empty;
         public string? FileName { get; set; }
         public int? TaxRate { get; set; }
-        /// <summary>Country code (e.g. "AUS", "NZL", "DEU", "VN", "NB", "JP"). Defaults to "AUS".</summary>
+        /// <summary>Country code (e.g. "AUS", "NZL", "DEU", "VN", "NB", "JP", "UK", "US"). Defaults to "AUS". Any other needs <see cref="TaxRate"/>.</summary>
         public string? Country { get; set; }
     }
 
@@ -74,9 +74,9 @@ namespace DocumentExtraction.Server.Models
         public string? FileName { get; set; }
         /// <summary>"auto" (default) or "scenarios".</summary>
         public string? Mode { get; set; }
-        /// <summary>Country code for synthetic demo supplier (default "AUS").</summary>
+        /// <summary>Country code for synthetic demo supplier (default "AUS"). One without rules here needs <see cref="TaxRate"/>.</summary>
         public string? Country { get; set; }
-        /// <summary>Tax rate percentage for synthetic demo supplier (default 10).</summary>
+        /// <summary>Tax rate percentage to reconcile with, 0 included (default: the country's standard rate).</summary>
         public int? TaxRate { get; set; }
         public List<DemoScenarioRequest>? Scenarios { get; set; }
     }

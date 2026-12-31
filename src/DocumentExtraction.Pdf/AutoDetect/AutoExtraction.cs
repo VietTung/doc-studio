@@ -14,12 +14,14 @@ namespace DocumentExtraction.Pdf.AutoDetect
     /// <summary>What auto-detection found on a page, and the template generated from it.</summary>
     /// <param name="Table">The line-items table, or null when none was found.</param>
     /// <param name="Warnings">Plain statements for the person looking at the result: what is missing or doubtful.</param>
+    /// <param name="Kind">The kind of document its title names; UNKNOWN when it prints none.</param>
     public sealed record AutoDetectResult(
         int PageIndex,
         DetectedTable? Table,
         IReadOnlyList<DetectedHeaderField> HeaderFields,
         AutoTemplateResult Template,
-        IReadOnlyList<string> Warnings)
+        IReadOnlyList<string> Warnings,
+        PdfDocumentType Kind = PdfDocumentType.UNKNOWN)
     {
         public bool FoundTable => Table != null && Table.Rows.Count > 0;
     }
@@ -46,10 +48,11 @@ namespace DocumentExtraction.Pdf.AutoDetect
         string Info,
         int EngineLineCount = 0,
         int DetectorLineCount = 0,
-        IReadOnlyDictionary<Guid, LineTaxCells>? LineTaxCells = null)
+        IReadOnlyDictionary<Guid, LineTaxCells>? LineTaxCells = null,
+        int TaxRate = ApplicationConstant.DEFAULT_TAX_RATE.AUS)
     {
         /// <summary>The invoices in the internal extraction shape, with their line-item tax flags (plan extraction-shape-and-tax-flags).</summary>
-        public List<ExtractedInvoice> ExtractedInvoices() => InternalExtractionBuilder.From(Invoices, LineTaxCells);
+        public List<ExtractedInvoice> ExtractedInvoices() => InternalExtractionBuilder.From(Invoices, LineTaxCells, TaxRate / 100.0);
     }
 
     /// <summary>
@@ -73,8 +76,9 @@ namespace DocumentExtraction.Pdf.AutoDetect
         {
             var warnings = new List<string>();
             var table = pageIndex < reader.GetPageCount() ? LineItemTableDetector.Detect(reader, pageIndex) : null;
+            var kind = pageIndex < reader.GetPageCount() ? DocumentKindDetector.Detect(reader, pageIndex, table) : PdfDocumentType.UNKNOWN;
             var fields = pageIndex < reader.GetPageCount()
-                ? HeaderFieldDetector.Detect(reader, pageIndex, table).ToList()
+                ? HeaderFieldDetector.Detect(reader, pageIndex, table, kind).ToList()
                 : new List<DetectedHeaderField>();
 
             var template = AutoTemplateBuilder.Build(table, fields, docType);
@@ -98,7 +102,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
             }
             foreach (string item in template.NotRepresentable) warnings.Add("Detected but not put in the template: " + item + ".");
 
-            return new AutoDetectResult(pageIndex, table, fields, template, warnings);
+            return new AutoDetectResult(pageIndex, table, fields, template, warnings, kind);
         }
 
         /// <summary>
@@ -161,7 +165,8 @@ namespace DocumentExtraction.Pdf.AutoDetect
                     foreach (var invoice in invoices.Where(i => string.IsNullOrWhiteSpace(i.InvoiceNumber))) invoice.InvoiceNumber = detectedNumber ?? string.Empty;
                     FillDates(invoices, detection, culture ?? CultureInfo.GetCultureInfo("en-AU"));
                     if (invoices.Count == 1) FillTotals(invoices[0], detection);
-                    return new AutoExtractResult(detection, AutoExtractSource.Engine, invoices, "Success", engineLines, detectorLines, extractor.LineTaxCells);
+                    foreach (var invoice in invoices) SetKind(invoice, detection.Kind);
+                    return new AutoExtractResult(detection, AutoExtractSource.Engine, invoices, "Success", engineLines, detectorLines, extractor.LineTaxCells, taxRate);
                 }
                 engineInfo = result.IsSuccess && engineLines > 0
                     ? $"The template engine read {engineLines} line item(s) with the generated template, but the detector sees {detectorLines} on the page."
@@ -175,8 +180,9 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 engineInfo = "The template engine failed with the generated template: " + ex.Message;
             }
 
+            SetKind(fromDetector, detection.Kind);
             return new AutoExtractResult(detection, AutoExtractSource.Detector, new[] { fromDetector },
-                engineInfo + " These line items are the detector's own reading of the table, not the engine's.", engineLines, detectorLines, detectorCells);
+                engineInfo + " These line items are the detector's own reading of the table, not the engine's.", engineLines, detectorLines, detectorCells, taxRate);
         }
 
         /// <summary>
@@ -185,6 +191,12 @@ namespace DocumentExtraction.Pdf.AutoDetect
         /// </summary>
         public static int DetectorLineCount(AutoDetectResult detection) =>
             detection.FoundTable ? PricedLines(FromDetector(detection).Invoice) : 0;
+
+        // The title decides, over the engine's own reading (a negative total). A page without a title keeps the engine's.
+        private static void SetKind(InvoiceCTB invoice, PdfDocumentType kind)
+        {
+            if (kind is PdfDocumentType.CREDIT_NOTE or PdfDocumentType.STATEMENT) invoice.DocumentType = kind.ToString();
+        }
 
         // The engine leaves out a row with no price and no total (out of stock, a free item), by its own rule.
         // Those rows are not lines it lost, so they don't count against it.

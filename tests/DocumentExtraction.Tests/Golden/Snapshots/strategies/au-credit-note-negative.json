@@ -1,5 +1,5 @@
 {
-  "knownDefect": "F3",
+  "knownDefect": null,
   "selected": "TaxExclusive",
   "selectedStatus": "Processed",
   "results": {
@@ -8,31 +8,31 @@
       "confidence": 1,
       "rounding": 0,
       "subTotal": -150,
-      "tax": -15,
+      "tax": 15,
       "discount": 0,
       "freight": 0,
-      "total": -165,
+      "total": 165,
       "lines": [
         {
           "code": "A",
-          "quantity": -10,
+          "quantity": 10,
           "unitExclusive": 10,
           "unitInclusive": 11,
-          "totalExclusive": -100,
-          "totalInclusive": -110,
+          "totalExclusive": 100,
+          "totalInclusive": 110,
           "discount": 0,
-          "tax": -10,
+          "tax": 10,
           "accurate": true
         },
         {
           "code": "B",
-          "quantity": -2,
+          "quantity": 2,
           "unitExclusive": 25,
           "unitInclusive": 27.5,
-          "totalExclusive": -50,
-          "totalInclusive": -55,
+          "totalExclusive": 50,
+          "totalInclusive": 55,
           "discount": 0,
-          "tax": -5,
+          "tax": 5,
           "accurate": true
         }
       ]
@@ -42,31 +42,31 @@
       "confidence": 1,
       "rounding": 0,
       "subTotal": -150,
-      "tax": -15,
+      "tax": 15,
       "discount": 0,
       "freight": 0,
-      "total": -165,
+      "total": 165,
       "lines": [
         {
           "code": "A",
-          "quantity": -10,
+          "quantity": 10,
           "unitExclusive": 10,
           "unitInclusive": 11,
-          "totalExclusive": -100,
-          "totalInclusive": -110,
+          "totalExclusive": 100,
+          "totalInclusive": 110,
           "discount": 0,
-          "tax": -10,
+          "tax": 10,
           "accurate": true
         },
         {
           "code": "B",
-          "quantity": -2,
+          "quantity": 2,
           "unitExclusive": 25,
           "unitInclusive": 27.5,
-          "totalExclusive": -50,
-          "totalInclusive": -55,
+          "totalExclusive": 50,
+          "totalInclusive": 55,
           "discount": 0,
-          "tax": -5,
+          "tax": 5,
           "accurate": true
         }
       ]
@@ -76,10 +76,44 @@
       "confidence": 1,
       "rounding": 0,
       "subTotal": -150,
-      "tax": -15,
+      "tax": 15,
       "discount": 0,
       "freight": 0,
-      "total": -165,
+      "total": 165,
+      "lines": [
+        {
+          "code": "A",
+          "quantity": 10,
+          "unitExclusive": 10,
+          "unitInclusive": 11,
+          "totalExclusive": 100,
+          "totalInclusive": 110,
+          "discount": 0,
+          "tax": 10,
+          "accurate": true
+        },
+        {
+          "code": "B",
+          "quantity": 2,
+          "unitExclusive": 25,
+          "unitInclusive": 27.5,
+          "totalExclusive": 50,
+          "totalInclusive": 55,
+          "discount": 0,
+          "tax": 5,
+          "accurate": true
+        }
+      ]
+    },
+    "TaxExclusiveForLiquorUsingBasePrice": {
+      "succeeded": false,
+      "confidence": 0.68,
+      "rounding": 279.4,
+      "subTotal": 104,
+      "tax": -10.4,
+      "discount": 0,
+      "freight": 0,
+      "total": 165,
       "lines": [
         {
           "code": "A",
@@ -95,46 +129,12 @@
         {
           "code": "B",
           "quantity": -2,
-          "unitExclusive": 25,
-          "unitInclusive": 27.5,
-          "totalExclusive": -50,
-          "totalInclusive": -55,
+          "unitExclusive": 2,
+          "unitInclusive": 2.2,
+          "totalExclusive": -4,
+          "totalInclusive": -4.4,
           "discount": 0,
-          "tax": -5,
-          "accurate": true
-        }
-      ]
-    },
-    "TaxExclusiveForLiquorUsingBasePrice": {
-      "succeeded": false,
-      "confidence": 0.8,
-      "rounding": -279.4,
-      "subTotal": 104,
-      "tax": 10.4,
-      "discount": 0,
-      "freight": 0,
-      "total": -165,
-      "lines": [
-        {
-          "code": "A",
-          "quantity": -10,
-          "unitExclusive": -10,
-          "unitInclusive": -11,
-          "totalExclusive": 100,
-          "totalInclusive": 110,
-          "discount": 0,
-          "tax": 10,
-          "accurate": true
-        },
-        {
-          "code": "B",
-          "quantity": -2,
-          "unitExclusive": -2,
-          "unitInclusive": -2.2,
-          "totalExclusive": 4,
-          "totalInclusive": 4.4,
-          "discount": 0,
-          "tax": 0.4,
+          "tax": -0.4,
           "accurate": true
         }
       ]
@@ -152,102 +152,102 @@
     },
     "TaxInclusive": {
       "succeeded": false,
-      "confidence": 0.8,
-      "rounding": -42.3,
-      "subTotal": -109.06,
-      "tax": -13.64,
+      "confidence": 0.76,
+      "rounding": 15,
+      "subTotal": -136.36,
+      "tax": 13.64,
       "discount": 0,
       "freight": 0,
-      "total": -165,
+      "total": 165,
       "lines": [
         {
           "code": "A",
-          "quantity": -10,
+          "quantity": 10,
           "unitExclusive": 9.09,
           "unitInclusive": 10,
-          "totalExclusive": -90.9,
-          "totalInclusive": -100,
+          "totalExclusive": 90.9,
+          "totalInclusive": 100,
           "discount": 0,
-          "tax": -9.09,
+          "tax": 9.09,
           "accurate": true
         },
         {
           "code": "B",
-          "quantity": -2,
+          "quantity": 2,
           "unitExclusive": 22.727,
           "unitInclusive": 25,
-          "totalExclusive": -45.45,
-          "totalInclusive": -50,
+          "totalExclusive": 45.45,
+          "totalInclusive": 50,
           "discount": 0,
-          "tax": -4.545,
+          "tax": 4.545,
           "accurate": true
         }
       ]
     },
     "TaxInclusiveCalculateQuantity": {
       "succeeded": false,
-      "confidence": 0.8,
-      "rounding": -42.3,
-      "subTotal": -109.06,
-      "tax": -13.64,
+      "confidence": 0.76,
+      "rounding": 15,
+      "subTotal": -136.36,
+      "tax": 13.64,
       "discount": 0,
       "freight": 0,
-      "total": -165,
+      "total": 165,
       "lines": [
         {
           "code": "A",
-          "quantity": -10,
+          "quantity": 10,
           "unitExclusive": 9.09,
           "unitInclusive": 10,
-          "totalExclusive": -90.9,
-          "totalInclusive": -100,
+          "totalExclusive": 90.9,
+          "totalInclusive": 100,
           "discount": 0,
-          "tax": -9.09,
+          "tax": 9.09,
           "accurate": true
         },
         {
           "code": "B",
-          "quantity": -2,
+          "quantity": 2,
           "unitExclusive": 22.727,
           "unitInclusive": 25,
-          "totalExclusive": -45.45,
-          "totalInclusive": -50,
+          "totalExclusive": 45.45,
+          "totalInclusive": 50,
           "discount": 0,
-          "tax": -4.545,
+          "tax": 4.545,
           "accurate": true
         }
       ]
     },
     "TaxInclusiveCalculateUnitPrice": {
       "succeeded": false,
-      "confidence": 0.8,
-      "rounding": -42.3,
-      "subTotal": -109.06,
-      "tax": -13.64,
+      "confidence": 0.76,
+      "rounding": 15,
+      "subTotal": -136.36,
+      "tax": 13.64,
       "discount": 0,
       "freight": 0,
-      "total": -165,
+      "total": 165,
       "lines": [
         {
           "code": "A",
-          "quantity": -10,
+          "quantity": 10,
           "unitExclusive": 9.09,
           "unitInclusive": 10,
-          "totalExclusive": -90.9,
-          "totalInclusive": -100,
+          "totalExclusive": 90.9,
+          "totalInclusive": 100,
           "discount": 0,
-          "tax": -9.09,
+          "tax": 9.09,
           "accurate": true
         },
         {
           "code": "B",
-          "quantity": -2,
+          "quantity": 2,
           "unitExclusive": 22.727,
           "unitInclusive": 25,
-          "totalExclusive": -45.45,
-          "totalInclusive": -50,
+          "totalExclusive": 45.45,
+          "totalInclusive": 50,
           "discount": 0,
-          "tax": -4.545,
+          "tax": 4.545,
           "accurate": true
         }
       ]

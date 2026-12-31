@@ -108,7 +108,7 @@
     },
     "TaxInclusive": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": 12.9,
       "subTotal": 117.27,
       "tax": 11.73,
@@ -131,7 +131,7 @@
     },
     "TaxInclusiveCalculateQuantity": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": 12.9,
       "subTotal": 117.27,
       "tax": 11.73,
@@ -154,7 +154,7 @@
     },
     "TaxInclusiveCalculateUnitPrice": {
       "succeeded": false,
-      "confidence": 0.8,
+      "confidence": 0.76,
       "rounding": 12.9,
       "subTotal": 117.27,
       "tax": 11.73,
