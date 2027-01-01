@@ -13,21 +13,21 @@ namespace DocumentExtraction.Domain.Entities
             dozens = 12,
         }
         public bool IsLineItemDiscountInPercentage => SectionDiscount.OriginalString.Contains("%") || SectionDiscount.KeywordFound.Contains("%");
-        public double DiscountAmount { get; set; } = 0;
-        public double UnitPrice { get; set; }
-        public double Freight { get; set; }
+        public decimal DiscountAmount { get; set; } = 0;
+        public decimal UnitPrice { get; set; }
+        public decimal Freight { get; set; }
         // Per-line tax type for freight / additional fee. Null => fall back to the invoice-level type.
         // Handled independently of the goods tax basis (IsSubtotalTaxInclusive / IsLineItemUnitPriceTaxInclusive).
         public byte? FreightTaxType { get; set; }
         public byte? AdditionalFeeTaxType { get; set; }
         // Full exclusive / inclusive / tax breakdown for freight, parallel to the goods figures.
-        public double FreightTaxExclusive { get; set; }
-        public double FreightTaxInclusive { get; set; }
-        public double FreightTax { get; set; }
+        public decimal FreightTaxExclusive { get; set; }
+        public decimal FreightTaxInclusive { get; set; }
+        public decimal FreightTax { get; set; }
         // Full exclusive / inclusive / tax breakdown for the additional fee.
-        public double AdditionalFeeTaxExclusive { get; set; }
-        public double AdditionalFeeTaxInclusive { get; set; }
-        public double AdditionalFeeTax { get; set; }
+        public decimal AdditionalFeeTaxExclusive { get; set; }
+        public decimal AdditionalFeeTaxInclusive { get; set; }
+        public decimal AdditionalFeeTax { get; set; }
         // Tri-state GST indicator from extraction:
         //   true  => extraction is confident the line is taxed
         //   false => extraction is confident the line is GST-free (explicit "0" / non-tax keyword)
@@ -40,12 +40,12 @@ namespace DocumentExtraction.Domain.Entities
         //   null  => unknown (no special-tax column, an empty cell, or text no rule recognises)
         // The processors apply special tax only when true; null behaves as false did before.
         public bool? HasSpecialTax { get; set; }
-        public bool IsLineItemTaxInclusive => UnitPriceTaxInclusive > 0.0;
-        public double SpecialTax { get; set; }
+        public bool IsLineItemTaxInclusive => UnitPriceTaxInclusive > 0.0m;
+        public decimal SpecialTax { get; set; }
         // The special-tax amount printed on the line (WET for AU invoices), when extraction read one; null when the
         // line only says it carries special tax, or nothing. Alongside HasSpecialTax as Tax is alongside HasTax.
         // Informational for now: the processors use HasSpecialTax and their own multiplier (2026-10-17).
-        public double? SpecialTaxAmount { get; set; }
+        public decimal? SpecialTaxAmount { get; set; }
         public IList<string> Indicators { get; set; } = new List<string>();
         public bool ExcludeFromCalculations { get; set; } = false;
         /// <summary>The line's figures as printed, kept while the strategies overwrite the others; null for a line that is not on the page.</summary>
@@ -93,7 +93,7 @@ namespace DocumentExtraction.Domain.Entities
             Printed = lineItem.Printed;
         }
 
-        public LineItem(int invoiceId, long lineItemId, string? productCode, string? brandName, string? description, SectionDetail<double> sectionQuantity, double quantity, SectionDetail<double> sectionDiscount, double discount, double discountAmount, double unitPrice, double unitPriceTaxInclusive, double unitPriceTaxExclusive, double lineTotal, double lineTotalTaxInclusive, double lineTotalTaxExclusive, double tax, SectionDetail<double> sectionAdditionalFee, double additionalFees, double freight, string? unitOfMeasure, string? unitPack, string? category, IList<string> indicators, bool excludeFromCalculations, string? weightOrVolume, bool? hasTax, bool? hasSpecialTax, double specialTax, bool isAccurate)
+        public LineItem(int invoiceId, long lineItemId, string? productCode, string? brandName, string? description, SectionDetail<decimal> sectionQuantity, decimal quantity, SectionDetail<decimal> sectionDiscount, decimal discount, decimal discountAmount, decimal unitPrice, decimal unitPriceTaxInclusive, decimal unitPriceTaxExclusive, decimal lineTotal, decimal lineTotalTaxInclusive, decimal lineTotalTaxExclusive, decimal tax, SectionDetail<decimal> sectionAdditionalFee, decimal additionalFees, decimal freight, string? unitOfMeasure, string? unitPack, string? category, IList<string> indicators, bool excludeFromCalculations, string? weightOrVolume, bool? hasTax, bool? hasSpecialTax, decimal specialTax, bool isAccurate)
             :base(invoiceId, lineItemId, productCode, description, unitPriceTaxInclusive, unitPriceTaxExclusive, sectionQuantity, quantity, lineTotalTaxInclusive, lineTotalTaxExclusive, tax, sectionDiscount, discount, sectionAdditionalFee, additionalFees, lineTotal, isAccurate, brandName, unitOfMeasure, unitPack, weightOrVolume, category)
         {
             DiscountAmount = discountAmount;

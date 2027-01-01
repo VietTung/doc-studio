@@ -37,6 +37,8 @@ namespace DocumentExtraction.Tests.Golden
         /// <summary>
         /// Six decimals: fine enough to catch any change in cents, coarse enough to ignore the last bits of a double.
         /// </summary>
+        public static JsonNode Number(decimal value) => Number((double)value);
+
         public static JsonNode Number(double value)
         {
             if (double.IsNaN(value) || double.IsInfinity(value)) return JsonValue.Create(value.ToString(System.Globalization.CultureInfo.InvariantCulture));

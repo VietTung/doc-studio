@@ -16,9 +16,9 @@ namespace DocumentExtraction.Processing
         /// <summary>
         /// Tax Rate (in decimal)
         /// </summary>
-        protected virtual double TaxRate { get; set; } = ApplicationConstant.DEFAULT_TAX_RATE.AUS;
+        protected virtual decimal TaxRate { get; set; } = ApplicationConstant.DEFAULT_TAX_RATE.AUS;
 
-        protected virtual double SpecialTaxRate { get; set; } = ApplicationConstant.DEFAULT_TAX_RATE.WET;
+        protected virtual decimal SpecialTaxRate { get; set; } = ApplicationConstant.DEFAULT_TAX_RATE.WET;
 
         protected virtual int Rounding { get; set; } = ApplicationConstant.DEFAULT_ROUNDING;
         /// <summary>
@@ -88,6 +88,12 @@ namespace DocumentExtraction.Processing
                 try
                 {
                     HandleAdditionalParam(additionalParam, data, out unprocessedParams);
+                    // Reported and taken out: to a derived class the marked name would be an unknown parameter.
+                    foreach (var failed in unprocessedParams.Where(p => p.Key.StartsWith(FailedParameter, StringComparison.Ordinal)).ToList())
+                    {
+                        logBuilder.AppendWarning($"Parameter {failed.Key[FailedParameter.Length..]} was not applied: {failed.Value}");
+                        unprocessedParams.Remove(failed.Key);
+                    }
                     // Not consumed by the base handler => not necessarily an error: a derived logic
                     // class may still process these via the out parameter.
                     if (unprocessedParams.Count > 0)
@@ -140,13 +146,13 @@ namespace DocumentExtraction.Processing
         protected void InferSpecialTaxFromFigures(Invoice data, LogHelper logBuilder)
         {
             if (data.CountryCode != ApplicationConstant.COUNTRY_CODES.AUSTRALIA || data.EffectiveLineItemUnitPriceSpecialTaxInclusive) return;
-            double wet = GetSpecialTaxMultiply(), gst = GetTaxMultiply();
-            static bool Near(double actual, double expected) => Math.Abs(actual - expected) <= Math.Max(0.02, 0.002 * Math.Abs(expected));
+            decimal wet = GetSpecialTaxMultiply(), gst = GetTaxMultiply();
+            static bool Near(decimal actual, decimal expected) => Math.Abs(actual - expected) <= Math.Max(0.02m, 0.002m * Math.Abs(expected));
             foreach (var item in data.LineItems)
             {
                 if (item.HasSpecialTax != null || item.Discount != 0) continue;
                 if (!(item.Quantity > 0 && item.UnitPrice > 0 && item.LineTotal > 0)) continue;
-                double price = item.Quantity * item.UnitPrice, total = item.LineTotal;
+                decimal price = item.Quantity * item.UnitPrice, total = item.LineTotal;
                 bool asPriced = Near(total, price) || Near(total, price * gst) || Near(total, price / gst);
                 bool wetAdded = Near(total, price * wet) || (item.HasTax != false && Near(total, price * wet * gst));
                 if (!wetAdded || asPriced) continue;
@@ -161,7 +167,7 @@ namespace DocumentExtraction.Processing
         /// </summary>
         protected void SetTaxRates(Invoice data)
         {
-            double? additionalTaxRate = null;
+            decimal? additionalTaxRate = null;
             if (data.TaxRate == null || InvoiceHelper.IsKnownCountry(data.CountryCode))
             {
                 TaxRate = InvoiceHelper.GetCountryTaxRate(data.CountryCode, out additionalTaxRate);
@@ -169,7 +175,7 @@ namespace DocumentExtraction.Processing
             TaxRate = data.TaxRate ?? TaxRate;
             if (additionalTaxRate != null)
             {
-                SpecialTaxRate = Math.Max(additionalTaxRate.Value, 1.0);
+                SpecialTaxRate = Math.Max(additionalTaxRate.Value, 1.0m);
             }
         }
 
@@ -184,7 +190,7 @@ namespace DocumentExtraction.Processing
                     {
                         lineItem.ExcludeFromCalculations = true;
                         data.Freight = data.Freight + lineItem.LineTotal - lineItem.Tax;
-                        if (lineItem.Tax >= 0.01 || lineItem.HasTax == true)
+                        if (lineItem.Tax >= 0.01m || lineItem.HasTax == true)
                         {
                             data.ApplyTaxToFreight = true;
                         }
@@ -198,16 +204,17 @@ namespace DocumentExtraction.Processing
         /// This is NOT the "derive quantity from line total / unit price" logic - see
         /// CalculateQuantityFromLineTotalAndUntiPrice / the TaxExclusiveCalculateQuantity logic class.
         /// </summary>
-        protected void ApplyWeightOrVolumeQuantity(Invoice data)
+        protected void ApplyWeightOrVolumeQuantity(Invoice data, Dictionary<string, string>? additionalParam = null)
         {
-            var tolerance = 0.01;
+            var tolerance = 0.01m;
+            bool hasDefaultQuantity = Money.TryParse(additionalParam?.GetValueOrDefault(ApplicationConstant.ADDITIONAL_PARAMETER.DEFAULT_QUANTITY), out decimal defaultQuantity) && defaultQuantity != 0;
             foreach (var lineItem in data.LineItems)
             {
                 if (!string.IsNullOrEmpty(lineItem.WeightOrVolume))
                 {
                     var quantity = lineItem.Quantity;
-                    double weightOrVolumeValue = 0.0;
-                    if (double.TryParse(lineItem.WeightOrVolume, out weightOrVolumeValue))
+                    decimal weightOrVolumeValue = 0.0m;
+                    if (Money.TryParse(lineItem.WeightOrVolume, out weightOrVolumeValue))
                     {
                         weightOrVolumeValue = Math.Abs(weightOrVolumeValue);
 
@@ -227,6 +234,8 @@ namespace DocumentExtraction.Processing
                 }
                 if (lineItem.Quantity < tolerance && lineItem.LineTotal >= tolerance && !data.IsAllowZeroQuantity)
                 {
+                    // Left for the supplier's DefaultQuantity, applied after this, when there is one.
+                    if (hasDefaultQuantity && HasNoQuantity(lineItem)) continue;
                     lineItem.Quantity = 1;
                 }
             }
@@ -279,7 +288,7 @@ namespace DocumentExtraction.Processing
         {
             if (item.HasSpecialTax != true) return; // special tax only when the line is known to carry it
             // If the extracted unit price already includes the special tax (e.g. WET), do not apply it again.
-            double specialTaxMultiply = isUnitPriceSpecialTaxInclusive ? 1.0 : GetSpecialTaxMultiply();
+            decimal specialTaxMultiply = isUnitPriceSpecialTaxInclusive ? 1.0m : GetSpecialTaxMultiply();
             if (isTaxInclusive)
             {
                 // Scale the established inclusive unit price (the exclusive figure is not set yet in inclusive flows).
@@ -291,13 +300,37 @@ namespace DocumentExtraction.Processing
                 item.UnitPriceTaxExclusive *= specialTaxMultiply;
                 item.LineTotalTaxExclusive = item.UnitPriceTaxExclusive * item.Quantity;
             }
-            item.DiscountAmount *= (isDiscountAppliedBeforeTax ? specialTaxMultiply : 1.0);
+            item.DiscountAmount *= (isDiscountAppliedBeforeTax ? specialTaxMultiply : 1.0m);
         }
 
         public virtual Dictionary<string, string>? AcceptedParameter()
         {
             return AdditionalParams;
         }
+
+        // Flags that do something to the invoice when they are true; the other flags only set a field to their value.
+        private static readonly HashSet<string> ActionFlags = new()
+        {
+            ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_TAX_TO_ALL_ITEMS,
+            ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_SPECIAL_TAX_TO_ALL_ITEMS,
+            ApplicationConstant.ADDITIONAL_PARAMETER.ADD_DISCOUNT_TO_UNITPRICE,
+            ApplicationConstant.ADDITIONAL_PARAMETER.ADD_LINE_ITEM_ADDITIONAL_FEE_TO_UNIT_PRICE,
+            ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_DISCOUNT_AS_FINAL_UNIT_PRICE,
+            ApplicationConstant.ADDITIONAL_PARAMETER.FREIGHT_IN_LAST_LINE_ITEM,
+            ApplicationConstant.ADDITIONAL_PARAMETER.EXCLUDE_FROM_CALCULATION_IF_LINE_TOTAL_IS_ZERO,
+            ApplicationConstant.ADDITIONAL_PARAMETER.FETCH_DISCOUNT_PER_LINE_ITEM_USING_INVOICE_TOTAL_AND_DISCOUNT,
+            ApplicationConstant.ADDITIONAL_PARAMETER.EXCLUDE_SPECIAL_TAX_IN_LINE_ITEMS,
+            ApplicationConstant.ADDITIONAL_PARAMETER.CALCULATE_UNIT_PRICE_FROM_LINE_TOTAL_AND_QUANTITY,
+            ApplicationConstant.ADDITIONAL_PARAMETER.CALCULATE_QUANTITY_FROM_LINE_TOTAL_AND_UNIT_PRICE,
+            ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_WITH_JUST_LINE_TOTAL,
+            ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_WITH_JUST_LINE_TOTAL_AND_TAX_INCLUDED,
+        };
+
+        // Marks a parameter that could not be read or applied, among those HandleAdditionalParam hands back.
+        private const string FailedParameter = "[ERR]";
+
+        // Nothing was read. A quantity printed as 0 (a back-ordered line) stays 0.
+        private static bool HasNoQuantity(LineItem item) => item.Quantity == 0 && !item.SectionQuantity.OriginalString.Any(char.IsDigit);
 
         public virtual void HandleAdditionalParam(Dictionary<string, string> additionalParam, Invoice data, out Dictionary<string, string> unprocessedData)
         {
@@ -306,7 +339,8 @@ namespace DocumentExtraction.Processing
             // Iterate over a snapshot: the loop body removes processed keys from additionalParam
             // (see end of loop), and mutating the dictionary being enumerated would otherwise throw
             // InvalidOperationException after the first key - silently dropping every other parameter.
-            foreach (var kvp in additionalParam.ToList())
+            // IsDiscountPercentage goes first: the other discount parameters depend on it.
+            foreach (var kvp in additionalParam.OrderBy(p => p.Key == ApplicationConstant.ADDITIONAL_PARAMETER.IS_DISCOUNT_PERCENTAGE ? 0 : 1).ToList())
             {
                 if (!string.IsNullOrEmpty(kvp.Value))
                 {
@@ -322,366 +356,389 @@ namespace DocumentExtraction.Processing
                     }
                     catch (Exception ex)
                     {
-                        _logger.Error($"Exception when converting {kvp.Value}", ex);
+                        _logger.Error(ex, $"Exception when converting {kvp.Value}");
+                        unprocessedData[FailedParameter + kvp.Key] = ex.Message;
                         continue;
                     }
-                    switch (kvp.Key)
+                    try
                     {
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.IS_LINE_TOTAL_TAX_EXCLUSIVE:
-                            data.IsLineTotalTaxExclusive = (bool)(convertedValue ?? data.IsLineTotalTaxExclusive);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.IS_LINE_ITEM_UNIT_PRICE_TAX_INCLUSIVE:
-                            data.IsLineItemUnitPriceTaxInclusive = (bool)(convertedValue ?? data.EffectiveLineItemUnitPriceTaxInclusive);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.IS_LINE_ITEM_UNIT_PRICE_SPECIAL_TAX_INCLUSIVE:
-                            data.IsLineItemUnitPriceSpecialTaxInclusive = (bool)(convertedValue ?? data.EffectiveLineItemUnitPriceSpecialTaxInclusive);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.IS_DISCOUNT_PERCENTAGE:
-                            data.IsDiscountPercentage = (bool)(convertedValue ?? data.IsDiscountPercentage);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.INVOICE_DECIMAL_POINT:
-                            data.DecimalPoint = (int)(convertedValue ?? data.DecimalPoint);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.UNIT_PRICE_DECIMAL:
-                            data.DecimalPointUnitPrice = (int)(convertedValue ?? data.DecimalPointUnitPrice);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.QUANTITY_DECIMAL_POINT:
-                            data.DecimalPointQuantity = (int)convertedValue;
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.IS_DISCOUNT_IN_UNIT_PRICE:
-                            data.IsDiscountInUnitPrice = (bool)(convertedValue ?? data.IsDiscountInUnitPrice);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_TAX_TO_ADDITIONAL_FEES:
-                            data.ApplyTaxToAdditionalFees = (bool)(convertedValue ?? data.ApplyTaxToAdditionalFees);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_TAX_TO_FREIGHT:
-                            data.ApplyTaxToFreight = (bool)(convertedValue ?? data.ApplyTaxToFreight);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.IS_DISCOUNT_INCLUDE_ADDITIONAL_FEE:
-                            data.IsDiscountIncludeAdditionalFee = (bool)(convertedValue ?? data.IsDiscountIncludeAdditionalFee);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.DEFAULT_QUANTITY:
-                            data.DefaultMissingQuantity = (double)(convertedValue ?? data.DefaultMissingQuantity);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.FREIGHT_TAX_TYPE:
-                            data.FreightTaxType = (byte)(HandleAdditionalParamTaxType(convertedValue?.ToString()));
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.ADDITIONAL_FEE_TAX_TYPE:
-                            data.FreightTaxType = (byte)(HandleAdditionalParamTaxType(convertedValue?.ToString()));
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.PRICE_DECIMAL_POINT:
-                            data.DecimalPointUnitPrice = (int)(convertedValue ?? data.DecimalPointQuantity);
-                            data.DecimalPointTax = (int)(convertedValue ?? data.DecimalPointTax);
-                            data.DecimalPointSubtotal = (int)(convertedValue ?? data.DecimalPointSubtotal);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_TAX_TO_ALL_ITEMS:
-                            data.LineItems = data.LineItems!.Select(x => { x.HasTax = true; return x; }).ToList();
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_SPECIAL_TAX_TO_ALL_ITEMS:
-                            data.LineItems = data.LineItems!.Select(x => { x.HasSpecialTax = true; return x; }).ToList();
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.ADD_DISCOUNT_TO_UNITPRICE:
-                            data.IsDiscountInUnitPrice = true;
-                            if (data.LineItems != null && data.LineItems.Count > 0)
-                            {
-                                data.LineItems = data.LineItems.Select(li =>
-                                {
-                                    if(Math.Abs(li.Discount) >= 0.01 && data.IsDiscountPercentage)
-                                    {
-                                        li.UnitPrice = li.UnitPrice / GetDiscountMultiplyForPercentage(li.Discount);
-                                        li.SectionDiscount.OriginalString += "%";
-                                    }
-                                    else if(Math.Abs(li.Discount) >= 0.01)
-                                    {
-                                        li.UnitPrice = li.UnitPrice + li.Discount;
-                                    }
-                                    return li;
-                                }).ToList();
-                            }
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.ADD_LINE_ITEM_ADDITIONAL_FEE_TO_UNIT_PRICE:
-                            if (data.LineItems != null && data.LineItems.Count > 0)
-                            {
-                                data.LineItems = data.LineItems.Select(li =>
-                                {
-                                    if (Math.Abs(li.AdditionalFees) >= 0.01 && Math.Abs(li.Quantity) >= 0.01)
-                                    {
-                                        double additionalFeesPerUnit = (li.AdditionalFees / li.Quantity);
-                                        li.UnitPrice = li.UnitPrice + additionalFeesPerUnit;
-                                    }
-                                    return li;
-                                }).ToList();
-                            }
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_DISCOUNT_AS_FINAL_UNIT_PRICE:
-                            if (data.LineItems != null && data.LineItems.Count > 0)
-                            {
-                                data.LineItems = data.LineItems.Select(li =>
-                                {
-                                    if (Math.Abs(li.Discount) >= 0.01 && Math.Abs(li.UnitPrice) >= 0.01)
-                                    {
-                                        data.IsDiscountInUnitPrice = true;
-                                        li.Discount = li.UnitPrice - li.Discount;
-                                    }
-                                    return li;
-                                }).ToList();
-                            }
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.FREIGHT_IN_LAST_LINE_ITEM:
-                            SetFreightInLineItems(data, ApplicationConstant.FREIGHT_OR_FUEL_LEVY_KEYWORDS);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.TAX_INDICATOR:
-                            if (string.IsNullOrEmpty(kvp.Value))
-                            {
-                                unprocessedData.Add($"[ERR]{kvp.Key}", "[EMPTY_STRING_EXCEPTION]");
-                                break;
-                            }
-                            data.LineItems = data.LineItems!.Select(x =>
-                            {
-                                if (!x.Indicators.Any() || x.Indicators.Count == 0) return x;
-                                if (x.Indicators.Contains(kvp.Value))
-                                {
-                                    x.HasTax = true;
-                                }
-                                return x;
-                            }).ToList();
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.SPECIAL_TAX_INDICATOR:
-                            if (string.IsNullOrEmpty(kvp.Value))
-                            {
-                                unprocessedData.Add($"[ERR]{kvp.Key}", "[EMPTY_STRING_EXCEPTION]");
-                                break;
-                            }
-                            data.LineItems = data.LineItems!.Select(x =>
-                            {
-                                if (!x.Indicators.Any() || x.Indicators.Count == 0) return x;
-                                if (x.Indicators.Contains(convertedValue))
-                                {
-                                    x.HasSpecialTax = true;
-                                }
-                                return x;
-                            }).ToList();
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_DISCOUNT_TO_ALL_ITEMS:
-                            double discVal = 0;
-                            try
-                            {
-                                discVal = (double)(convertedValue);
-                            }
-                            catch (Exception ex)
-                            {
-                                unprocessedData.Add($"[ERR]{kvp.Key}", ex.Message);
-                            }
-                            if (discVal > 0)
-                            {
-                                data.LineItems = data.LineItems!.Select(x =>
-                                {
-                                    x.SectionDiscount.OriginalString += "%";
-                                    x.Discount = discVal;
-                                    return x;
-                                }).ToList();
-                            }
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.DISCOUNT_INDICATOR:
-
-                            SortedDictionary<string, string>? subDict = null;
-                            string? discText;
-                            string? discIndicator;
-                            double discount = 0;
-                            try
-                            {
-                                subDict = ValueParser.JsonToDictionary(kvp.Value, false);
-                            }
-                            catch (Exception ex)
-                            {
-                                unprocessedData.Add($"[ERR]{kvp.Key}", ex.Message);
-                            }
-                            if (subDict == null) break;
-                            if (subDict.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.DEFAULT_DISCOUNT_PER_ITEM, out discText))
-                            {
-                                discount = Double.Parse(discText);
-                            }
-                            if (subDict.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.DISCOUNT_INDICATOR, out discIndicator))
-                            {
-                                data.LineItems = data.LineItems!.Select(x =>
-                                {
-                                    if (!x.Indicators.Any() || x.Indicators.Count == 0) return x;
-                                    if (!string.IsNullOrEmpty(discIndicator) && x.Indicators.Contains(discIndicator))
-                                    {
-                                        x.SectionDiscount.OriginalString += "%";
-                                        x.Discount = discount;
-                                    }
-                                    return x;
-                                }).ToList();
-                            }
-
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.FREIGHT_AS_LINE_ITEM:
-
-                            SortedDictionary<string, string>? freightLineItem = null;
-                            string? freightKeywords;
-                            string? freightTaxType;
-
-                            try
-                            {
-                                freightLineItem = ValueParser.JsonToDictionary(kvp.Value, false);
-                            }
-                            catch (Exception ex)
-                            {
-                                unprocessedData.Add($"[ERR]{kvp.Key}", ex.Message);
-                            }
-                            if (freightLineItem == null) break;
-                            if (freightLineItem.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_KEYWORDS, out freightKeywords))
-                            {
-
-                                //data.FreightAsLineItemKeywords = freightKeywords;
-                                var keywordArray = freightKeywords.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                                    .Where(k => !string.IsNullOrWhiteSpace(k))
-                                    .ToArray();
-
-                                if (keywordArray.Length > 0)
-                                {
-                                    SetFreightInLineItems(data, keywordArray);
-                                }
-                            }
-                            if (freightLineItem.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_TAX_TYPE, out freightTaxType))
-                            {
-                                data.FreightTaxType = HandleAdditionalParamTaxType(freightTaxType);
-                            }
-
-                            break;
-
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.ADDITIONAL_FEE_AS_LINE_ITEM:
-
-                            SortedDictionary<string, string>? additionalFeeAsLine = null;
-                            string? additionalFeeKeywords;
-                            string? additionalFeeTaxType;
-                            try
-                            {
-                                additionalFeeAsLine = ValueParser.JsonToDictionary(kvp.Value, false);
-                            }
-                            catch (Exception ex)
-                            {
-                                unprocessedData.Add($"[ERR]{kvp.Key}", ex.Message);
-                            }
-                            if (additionalFeeAsLine == null) break;
-                            if (additionalFeeAsLine.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_KEYWORDS, out additionalFeeKeywords))
-                            {
-                                data.AdditionalFeeAsLineItemKeywords = additionalFeeKeywords;
-                            }
-                            if (additionalFeeAsLine.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_TAX_TYPE, out additionalFeeTaxType))
-                            {
-                                data.AdditionalFeeTaxType = HandleAdditionalParamTaxType(additionalFeeTaxType);
-                            }
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.EXCLUDE_FROM_CALCULATION_IF_LINE_TOTAL_IS_ZERO:
-                            if (data.LineItems != null && data.LineItems.Any())
-                            {
-                                data.LineItems = data.LineItems.Select(x =>
-                                {
-                                    if (Math.Abs(x.LineTotal) < 0.01)
-                                    {
-                                        x.ExcludeFromCalculations = true;
-                                    }
-                                    return x;
-                                }).ToList();
-                            }
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.FETCH_DISCOUNT_PER_LINE_ITEM_USING_INVOICE_TOTAL_AND_DISCOUNT:
-                            if (data.LineItems != null && data.LineItems.Any())
-                            {
-                                if (Math.Abs(data.TotalDiscount) >= 0.01 && data.TotalAmount >= 0.01)
-                                {
-                                    double decimalDiscount = data.TotalAmount / ((Math.Abs(data.TotalDiscount) + data.TotalAmount));
-                                    double discountPercentage = GetRounding((1 - decimalDiscount) * 100, 1);
-                                    data.LineItems = data.LineItems.Select(x =>
-                                    {
-                                        x.Discount = discountPercentage;
-                                        x.SectionDiscount.KeywordFound = "%";
-                                        x.SectionDiscount.OriginalString = $"{discountPercentage}%";
-                                        x.SectionDiscount.Value = discountPercentage;
-                                        return x;
-                                    }).ToList();
-                                }
-                            }
-                            break;
-                        //case ApplicationConstant.ADDITIONAL_PARAMETER.CASE_BOTTLE_SEPARATOR:
-                        //    ReCalculateQuantityUisngCaseBottleSeparator(data, convertedValue);
-                        //    break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.EXCLUDE_SPECIAL_TAX_IN_LINE_ITEMS:
-                            if (data.LineItems != null && data.LineItems.Any())
-                            {
-                                data.LineItems = data.LineItems.Select(x =>
-                                {
-                                    x.HasSpecialTax = false;
-                                    return x;
-                                }).ToList();
-                            }
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.CALCULATE_UNIT_PRICE_FROM_LINE_TOTAL_AND_QUANTITY:
-                            CalculateUnitPriceFromLineTotalAndQuantity(data);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.CALCULATE_QUANTITY_FROM_LINE_TOTAL_AND_UNIT_PRICE: 
-                            CalculateQuantityFromLineTotalAndUntiPrice(data);
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_WITH_JUST_LINE_TOTAL:
-                            if (data.LineItems != null && data.LineItems.Any())
-                            {
-                                data.LineItems = data.LineItems.Select(x =>
-                                {
-                                    var absLineTotal = Math.Abs(x.LineTotal);
-                                    var absUnitPrice = Math.Abs(x.UnitPrice);
-                                    var absTax = Math.Abs(x.Tax);
-                                    if (absLineTotal >= 0.01 && ((absUnitPrice == absLineTotal) || (absTax >= 0.01 && absUnitPrice == absLineTotal /GetTaxMultiply())) && x.Quantity <= 0.01)
-                                    {
-                                        x.Quantity = 1;
-                                        return x;
-                                    }
-                                    if (absLineTotal >= 0.01 && absUnitPrice <= 0.01 && (x.Quantity <= 0.01 || x.Quantity == 1))
-                                    {
-                                        x.Quantity = 1;
-                                        x.UnitPrice = x.LineTotal;
-                                        return x;
-                                    }
-                                    return x;
-                                }).ToList();
-                            }
-                            break;
-                        case ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_WITH_JUST_LINE_TOTAL_AND_TAX_INCLUDED:
-                            if (data.LineItems != null && data.LineItems.Any())
-                            {
-                                data.LineItems = data.LineItems.Select(x =>
-                                {
-                                    var absLineTotal = Math.Abs(x.LineTotal);
-                                    var absUnitPrice = Math.Abs(x.UnitPrice);
-                                    var absTax = Math.Abs(x.Tax);
-                                    if (absTax >= 0.01)
-                                    {
-                                        if (absLineTotal >= 0.01 && absUnitPrice <= 0.01 && (x.Quantity <= 0.01 || x.Quantity == 1))
-                                        {
-                                            x.Quantity = 1;
-                                            x.UnitPrice = x.LineTotal / GetTaxMultiply();
-                                            x.HasTax = true;
-                                            return x;
-                                        }
-                                    }
-                                    return x;
-                                }).ToList();
-                            }
-                            break;
-                        default:
-                            if (unprocessedData.ContainsKey(kvp.Key))
-                            {
-                                unprocessedData[kvp.Key] = kvp.Value;
-                            }
-                            else
-                            {
-                                unprocessedData.Add(kvp.Key, kvp.Value);
-                            }
-                            break;
+                        ApplyAdditionalParam(kvp, convertedValue, data, unprocessedData);
+                    }
+                    catch (Exception ex)
+                    {
+                        // The supplier's other parameters still apply.
+                        _logger.Error(ex, $"Error applying parameter {kvp.Key}");
+                        unprocessedData[FailedParameter + kvp.Key] = ex.Message;
                     }
                 }
                 additionalParam.Remove(kvp.Key);
+            }
+        }
+
+        private void ApplyAdditionalParam(KeyValuePair<string, string> kvp, object convertedValue, Invoice data, Dictionary<string, string> unprocessedData)
+        {
+            if (convertedValue is false && ActionFlags.Contains(kvp.Key)) return;
+            switch (kvp.Key)
+            {
+                case ApplicationConstant.ADDITIONAL_PARAMETER.IS_LINE_TOTAL_TAX_EXCLUSIVE:
+                    data.IsLineTotalTaxExclusive = (bool)(convertedValue ?? data.IsLineTotalTaxExclusive);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.IS_LINE_ITEM_UNIT_PRICE_TAX_INCLUSIVE:
+                    data.IsLineItemUnitPriceTaxInclusive = (bool)(convertedValue ?? data.EffectiveLineItemUnitPriceTaxInclusive);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.IS_LINE_ITEM_UNIT_PRICE_SPECIAL_TAX_INCLUSIVE:
+                    data.IsLineItemUnitPriceSpecialTaxInclusive = (bool)(convertedValue ?? data.EffectiveLineItemUnitPriceSpecialTaxInclusive);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.IS_DISCOUNT_PERCENTAGE:
+                    data.IsDiscountPercentage = (bool)(convertedValue ?? data.IsDiscountPercentage);
+                    if (data.IsDiscountPercentage)
+                    {
+                        // As if the column were headed "%", which is where the calculation looks.
+                        foreach (var li in data.LineItems.Where(li => !li.IsLineItemDiscountInPercentage)) li.SectionDiscount.KeywordFound += "%";
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.INVOICE_DECIMAL_POINT:
+                    data.DecimalPoint = (int)(convertedValue ?? data.DecimalPoint);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.UNIT_PRICE_DECIMAL:
+                    data.DecimalPointUnitPrice = (int)(convertedValue ?? data.DecimalPointUnitPrice);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.QUANTITY_DECIMAL_POINT:
+                    data.DecimalPointQuantity = (int)convertedValue;
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.IS_DISCOUNT_IN_UNIT_PRICE:
+                    data.IsDiscountInUnitPrice = (bool)(convertedValue ?? data.IsDiscountInUnitPrice);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_TAX_TO_ADDITIONAL_FEES:
+                    data.ApplyTaxToAdditionalFees = (bool)(convertedValue ?? data.ApplyTaxToAdditionalFees);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_TAX_TO_FREIGHT:
+                    data.ApplyTaxToFreight = (bool)(convertedValue ?? data.ApplyTaxToFreight);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.IS_DISCOUNT_INCLUDE_ADDITIONAL_FEE:
+                    data.IsDiscountIncludeAdditionalFee = (bool)(convertedValue ?? data.IsDiscountIncludeAdditionalFee);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.DEFAULT_QUANTITY:
+                    data.DefaultMissingQuantity = (decimal)convertedValue;
+                    if (data.DefaultMissingQuantity != 0)
+                    {
+                        foreach (var li in data.LineItems.Where(HasNoQuantity)) li.Quantity = data.DefaultMissingQuantity;
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.FREIGHT_TAX_TYPE:
+                    data.FreightTaxType = (byte)(HandleAdditionalParamTaxType(convertedValue?.ToString()));
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.ADDITIONAL_FEE_TAX_TYPE:
+                    data.AdditionalFeeTaxType = (byte)(HandleAdditionalParamTaxType(convertedValue?.ToString()));
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.PRICE_DECIMAL_POINT:
+                    data.DecimalPointUnitPrice = (int)(convertedValue ?? data.DecimalPointQuantity);
+                    data.DecimalPointTax = (int)(convertedValue ?? data.DecimalPointTax);
+                    data.DecimalPointSubtotal = (int)(convertedValue ?? data.DecimalPointSubtotal);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_TAX_TO_ALL_ITEMS:
+                    data.LineItems = data.LineItems!.Select(x => { x.HasTax = true; return x; }).ToList();
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_SPECIAL_TAX_TO_ALL_ITEMS:
+                    data.LineItems = data.LineItems!.Select(x => { x.HasSpecialTax = true; return x; }).ToList();
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.ADD_DISCOUNT_TO_UNITPRICE:
+                    data.IsDiscountInUnitPrice = true;
+                    if (data.LineItems != null && data.LineItems.Count > 0)
+                    {
+                        data.LineItems = data.LineItems.Select(li =>
+                        {
+                            if(Math.Abs(li.Discount) >= 0.01m && li.IsLineItemDiscountInPercentage)
+                            {
+                                // A 100% discount leaves nothing to work the price before it back from.
+                                decimal multiply = GetDiscountMultiplyForPercentage(li.Discount);
+                                if (multiply != 0) li.UnitPrice = li.UnitPrice / multiply;
+                                li.SectionDiscount.OriginalString += "%";
+                            }
+                            else if(Math.Abs(li.Discount) >= 0.01m)
+                            {
+                                li.UnitPrice = li.UnitPrice + li.Discount;
+                            }
+                            return li;
+                        }).ToList();
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.ADD_LINE_ITEM_ADDITIONAL_FEE_TO_UNIT_PRICE:
+                    if (data.LineItems != null && data.LineItems.Count > 0)
+                    {
+                        data.LineItems = data.LineItems.Select(li =>
+                        {
+                            if (Math.Abs(li.AdditionalFees) >= 0.01m && Math.Abs(li.Quantity) >= 0.01m)
+                            {
+                                decimal additionalFeesPerUnit = (li.AdditionalFees / li.Quantity);
+                                li.UnitPrice = li.UnitPrice + additionalFeesPerUnit;
+                            }
+                            return li;
+                        }).ToList();
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_DISCOUNT_AS_FINAL_UNIT_PRICE:
+                    if (data.LineItems != null && data.LineItems.Count > 0)
+                    {
+                        data.LineItems = data.LineItems.Select(li =>
+                        {
+                            if (Math.Abs(li.Discount) >= 0.01m && Math.Abs(li.UnitPrice) >= 0.01m)
+                            {
+                                data.IsDiscountInUnitPrice = true;
+                                // An amount now, whatever the column was taken for.
+                                li.SectionDiscount = new SectionDetail<decimal>(string.Empty, string.Empty, li.UnitPrice - li.Discount);
+                            }
+                            return li;
+                        }).ToList();
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.FREIGHT_IN_LAST_LINE_ITEM:
+                    SetFreightInLineItems(data, ApplicationConstant.FREIGHT_OR_FUEL_LEVY_KEYWORDS);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.TAX_INDICATOR:
+                    if (string.IsNullOrEmpty(kvp.Value))
+                    {
+                        unprocessedData.Add($"[ERR]{kvp.Key}", "[EMPTY_STRING_EXCEPTION]");
+                        break;
+                    }
+                    data.LineItems = data.LineItems!.Select(x =>
+                    {
+                        if (!x.Indicators.Any() || x.Indicators.Count == 0) return x;
+                        if (x.Indicators.Contains(kvp.Value))
+                        {
+                            x.HasTax = true;
+                        }
+                        return x;
+                    }).ToList();
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.SPECIAL_TAX_INDICATOR:
+                    if (string.IsNullOrEmpty(kvp.Value))
+                    {
+                        unprocessedData.Add($"[ERR]{kvp.Key}", "[EMPTY_STRING_EXCEPTION]");
+                        break;
+                    }
+                    data.LineItems = data.LineItems!.Select(x =>
+                    {
+                        if (!x.Indicators.Any() || x.Indicators.Count == 0) return x;
+                        if (x.Indicators.Contains(convertedValue))
+                        {
+                            x.HasSpecialTax = true;
+                        }
+                        return x;
+                    }).ToList();
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.APPLY_DISCOUNT_TO_ALL_ITEMS:
+                    decimal discVal = (decimal)convertedValue;
+                    if (discVal > 0)
+                    {
+                        data.LineItems = data.LineItems!.Select(x =>
+                        {
+                            x.SectionDiscount.OriginalString += "%";
+                            x.Discount = discVal;
+                            return x;
+                        }).ToList();
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.DISCOUNT_INDICATOR:
+
+                    SortedDictionary<string, string>? subDict = null;
+                    string? discText;
+                    string? discIndicator;
+                    decimal discount = 0;
+                    try
+                    {
+                        subDict = ValueParser.JsonToDictionary(kvp.Value, false);
+                    }
+                    catch (Exception ex)
+                    {
+                        unprocessedData.Add($"[ERR]{kvp.Key}", ex.Message);
+                    }
+                    if (subDict == null) break;
+                    if (subDict.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.DEFAULT_DISCOUNT_PER_ITEM, out discText))
+                    {
+                        discount = decimal.Parse(discText, System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    // Older templates name the mark DiscountIndicator, like the parameter itself. Without a discount
+                    // to give, the lines keep what they print.
+                    if (discount > 0 && (subDict.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.DISCOUNT_SYMBOL, out discIndicator)
+                        || subDict.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.DISCOUNT_INDICATOR, out discIndicator)))
+                    {
+                        data.LineItems = data.LineItems!.Select(x =>
+                        {
+                            if (!x.Indicators.Any() || x.Indicators.Count == 0) return x;
+                            if (!string.IsNullOrEmpty(discIndicator) && x.Indicators.Contains(discIndicator))
+                            {
+                                x.SectionDiscount.OriginalString += "%";
+                                x.Discount = discount;
+                            }
+                            return x;
+                        }).ToList();
+                    }
+
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.FREIGHT_AS_LINE_ITEM:
+
+                    SortedDictionary<string, string>? freightLineItem = null;
+                    string? freightKeywords;
+                    string? freightTaxType;
+
+                    try
+                    {
+                        freightLineItem = ValueParser.JsonToDictionary(kvp.Value, false);
+                    }
+                    catch (Exception ex)
+                    {
+                        unprocessedData.Add($"[ERR]{kvp.Key}", ex.Message);
+                    }
+                    if (freightLineItem == null) break;
+                    if (freightLineItem.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_KEYWORDS, out freightKeywords))
+                    {
+
+                        //data.FreightAsLineItemKeywords = freightKeywords;
+                        var keywordArray = freightKeywords.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                            .Where(k => !string.IsNullOrWhiteSpace(k))
+                            .ToArray();
+
+                        if (keywordArray.Length > 0)
+                        {
+                            SetFreightInLineItems(data, keywordArray);
+                        }
+                    }
+                    if (freightLineItem.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_TAX_TYPE, out freightTaxType))
+                    {
+                        data.FreightTaxType = HandleAdditionalParamTaxType(freightTaxType);
+                    }
+
+                    break;
+
+                case ApplicationConstant.ADDITIONAL_PARAMETER.ADDITIONAL_FEE_AS_LINE_ITEM:
+
+                    SortedDictionary<string, string>? additionalFeeAsLine = null;
+                    string? additionalFeeKeywords;
+                    string? additionalFeeTaxType;
+                    try
+                    {
+                        additionalFeeAsLine = ValueParser.JsonToDictionary(kvp.Value, false);
+                    }
+                    catch (Exception ex)
+                    {
+                        unprocessedData.Add($"[ERR]{kvp.Key}", ex.Message);
+                    }
+                    if (additionalFeeAsLine == null) break;
+                    if (additionalFeeAsLine.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_KEYWORDS, out additionalFeeKeywords))
+                    {
+                        data.AdditionalFeeAsLineItemKeywords = additionalFeeKeywords;
+                    }
+                    if (additionalFeeAsLine.TryGetValue(ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_TAX_TYPE, out additionalFeeTaxType))
+                    {
+                        data.AdditionalFeeTaxType = HandleAdditionalParamTaxType(additionalFeeTaxType);
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.EXCLUDE_FROM_CALCULATION_IF_LINE_TOTAL_IS_ZERO:
+                    if (data.LineItems != null && data.LineItems.Any())
+                    {
+                        data.LineItems = data.LineItems.Select(x =>
+                        {
+                            if (Math.Abs(x.LineTotal) < 0.01m)
+                            {
+                                x.ExcludeFromCalculations = true;
+                            }
+                            return x;
+                        }).ToList();
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.FETCH_DISCOUNT_PER_LINE_ITEM_USING_INVOICE_TOTAL_AND_DISCOUNT:
+                    if (data.LineItems != null && data.LineItems.Any())
+                    {
+                        if (Math.Abs(data.TotalDiscount) >= 0.01m && data.TotalAmount >= 0.01m)
+                        {
+                            decimal decimalDiscount = data.TotalAmount / ((Math.Abs(data.TotalDiscount) + data.TotalAmount));
+                            decimal discountPercentage = GetRounding((1 - decimalDiscount) * 100, 1);
+                            data.LineItems = data.LineItems.Select(x =>
+                            {
+                                x.Discount = discountPercentage;
+                                x.SectionDiscount.KeywordFound = "%";
+                                x.SectionDiscount.OriginalString = $"{discountPercentage}%";
+                                x.SectionDiscount.Value = discountPercentage;
+                                return x;
+                            }).ToList();
+                        }
+                    }
+                    break;
+                //case ApplicationConstant.ADDITIONAL_PARAMETER.CASE_BOTTLE_SEPARATOR:
+                //    ReCalculateQuantityUisngCaseBottleSeparator(data, convertedValue);
+                //    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.EXCLUDE_SPECIAL_TAX_IN_LINE_ITEMS:
+                    if (data.LineItems != null && data.LineItems.Any())
+                    {
+                        data.LineItems = data.LineItems.Select(x =>
+                        {
+                            x.HasSpecialTax = false;
+                            return x;
+                        }).ToList();
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.CALCULATE_UNIT_PRICE_FROM_LINE_TOTAL_AND_QUANTITY:
+                    CalculateUnitPriceFromLineTotalAndQuantity(data);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.CALCULATE_QUANTITY_FROM_LINE_TOTAL_AND_UNIT_PRICE: 
+                    CalculateQuantityFromLineTotalAndUntiPrice(data);
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_WITH_JUST_LINE_TOTAL:
+                    if (data.LineItems != null && data.LineItems.Any())
+                    {
+                        data.LineItems = data.LineItems.Select(x =>
+                        {
+                            var absLineTotal = Math.Abs(x.LineTotal);
+                            var absUnitPrice = Math.Abs(x.UnitPrice);
+                            var absTax = Math.Abs(x.Tax);
+                            if (absLineTotal >= 0.01m && ((absUnitPrice == absLineTotal) || (absTax >= 0.01m && absUnitPrice == absLineTotal /GetTaxMultiply())) && x.Quantity <= 0.01m)
+                            {
+                                x.Quantity = 1;
+                                return x;
+                            }
+                            if (absLineTotal >= 0.01m && absUnitPrice <= 0.01m && (x.Quantity <= 0.01m || x.Quantity == 1))
+                            {
+                                x.Quantity = 1;
+                                x.UnitPrice = x.LineTotal;
+                                return x;
+                            }
+                            return x;
+                        }).ToList();
+                    }
+                    break;
+                case ApplicationConstant.ADDITIONAL_PARAMETER.LINE_ITEM_WITH_JUST_LINE_TOTAL_AND_TAX_INCLUDED:
+                    if (data.LineItems != null && data.LineItems.Any())
+                    {
+                        data.LineItems = data.LineItems.Select(x =>
+                        {
+                            var absLineTotal = Math.Abs(x.LineTotal);
+                            var absUnitPrice = Math.Abs(x.UnitPrice);
+                            var absTax = Math.Abs(x.Tax);
+                            if (absTax >= 0.01m)
+                            {
+                                if (absLineTotal >= 0.01m && absUnitPrice <= 0.01m && (x.Quantity <= 0.01m || x.Quantity == 1))
+                                {
+                                    x.Quantity = 1;
+                                    x.UnitPrice = x.LineTotal / GetTaxMultiply();
+                                    x.HasTax = true;
+                                    return x;
+                                }
+                            }
+                            return x;
+                        }).ToList();
+                    }
+                    break;
+                default:
+                    if (unprocessedData.ContainsKey(kvp.Key))
+                    {
+                        unprocessedData[kvp.Key] = kvp.Value;
+                    }
+                    else
+                    {
+                        unprocessedData.Add(kvp.Key, kvp.Value);
+                    }
+                    break;
             }
         }
 
@@ -692,7 +749,7 @@ namespace DocumentExtraction.Processing
                 var doesLineTotalsHaveTaxIncluded = data.LineItems.Sum(x => x.LineTotal) == data.TotalAmount;
                 data.LineItems = data.LineItems.Select(x =>
                 {
-                    if (Math.Abs(x.Quantity) >= 0.01 && Math.Abs(x.LineTotal) >= 0.01)
+                    if (Math.Abs(x.Quantity) >= 0.01m && Math.Abs(x.LineTotal) >= 0.01m)
                     {
                         var lineTotal = Math.Abs(x.LineTotal);
                         if (x.HasTax == true && doesLineTotalsHaveTaxIncluded)
@@ -716,7 +773,7 @@ namespace DocumentExtraction.Processing
             {
                 data.LineItems = data.LineItems.Select(x =>
                 {
-                    if (Math.Abs(x.UnitPrice) >= 0.01 && Math.Abs(x.LineTotal) >= 0.01)
+                    if (Math.Abs(x.UnitPrice) >= 0.01m && Math.Abs(x.LineTotal) >= 0.01m)
                     {
                         var lineTotal = Math.Abs(x.LineTotal);
                         if (x.HasTax == true)
@@ -745,20 +802,20 @@ namespace DocumentExtraction.Processing
                     if (!string.IsNullOrEmpty(x.WeightOrVolume))
                     {
                         var weightOrVolumeValue = ApplicationConstant.REGEX_PATTERN.GetQuantityFromWeightOrVolume(x.WeightOrVolume);
-                        if (double.TryParse(weightOrVolumeValue, out double weightOrVolume))
+                        if (Money.TryParse(weightOrVolumeValue, out decimal weightOrVolume))
                         {
                             var splitQuantity = x.SectionQuantity.OriginalString.Split(new[] { caseBottleSeparator }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                             // we expect the length to be 2
                             if (splitQuantity.Length == 2)
                             {
-                                if (double.TryParse(splitQuantity[0], out double caseQty) && double.TryParse(splitQuantity[1], out double bottleQty))
+                                if (Money.TryParse(splitQuantity[0], out decimal caseQty) && Money.TryParse(splitQuantity[1], out decimal bottleQty))
                                 {
                                     x.Quantity = GetRounding((caseQty * weightOrVolume) + bottleQty, data.DecimalPointQuantity);
                                 }
                             }
                             else if (splitQuantity.Length == 1)
                             {
-                                if (double.TryParse(splitQuantity[0], out double caseQty))
+                                if (Money.TryParse(splitQuantity[0], out decimal caseQty))
                                 {
                                     x.Quantity = GetRounding(caseQty * weightOrVolume, data.DecimalPointQuantity);
                                 }
@@ -911,7 +968,7 @@ namespace DocumentExtraction.Processing
             // pre-discount (gross) tax; a tax-EXCLUSIVE invoice carries an exclusive discount and reconciles
             // against the post-discount tax. Both collapse to the same goods total, so this is NOT literally
             // "tax before discount" for the exclusive branch - see GetPostDiscountPreTaxSubTotal.
-            double taxAmountBeforeDiscount = data.IsSubtotalTaxInclusive ? invoiceTotalAfterTax - invoiceTotalBeforeTax : taxAmount; // negative on a negative credit note
+            decimal taxAmountBeforeDiscount = data.IsSubtotalTaxInclusive ? invoiceTotalAfterTax - invoiceTotalBeforeTax : taxAmount; // negative on a negative credit note
 
             var totalDiscount = data.TotalDiscount;
             if (data.DocType == DocumentType.Type.CreditNote)
@@ -929,7 +986,7 @@ namespace DocumentExtraction.Processing
             // TotalAmount = SubTotal + TotalTax (+ freight/additional-fee, + rounding).
             data.SubTotal = GetPostDiscountPreTaxSubTotal(invoiceTotalBeforeTax, data.TotalDiscount, taxAmountBeforeDiscount, taxAmount, data.DecimalPoint);
             data.TotalTax = taxAmount;
-            double actualTotalAmount = data.TotalAmount;
+            decimal actualTotalAmount = data.TotalAmount;
             data.TotalAmount = invoiceTotalAfterTax;
 
             RecalculateFreight(data, data.FreightTaxType, actualTotalAmount);
@@ -972,9 +1029,9 @@ namespace DocumentExtraction.Processing
         /// <param name="taxForReconciliation">The tax figure paired with the discount basis (see Finalize).</param>
         /// <param name="totalTax">Reported total tax (post-discount, Σ line tax).</param>
         /// <param name="decimalPoint">Rounding precision for the invoice total.</param>
-        private static double GetPostDiscountPreTaxSubTotal(double calculatedLinesTotal, double totalDiscount, double taxForReconciliation, double totalTax, int decimalPoint)
+        private static decimal GetPostDiscountPreTaxSubTotal(decimal calculatedLinesTotal, decimal totalDiscount, decimal taxForReconciliation, decimal totalTax, int decimalPoint)
         {
-            double goodsFinalInclusive = calculatedLinesTotal - totalDiscount + taxForReconciliation;
+            decimal goodsFinalInclusive = calculatedLinesTotal - totalDiscount + taxForReconciliation;
             return GetRounding(goodsFinalInclusive - totalTax, decimalPoint, MidpointRounding.AwayFromZero);
         }
 
@@ -997,18 +1054,15 @@ namespace DocumentExtraction.Processing
             // --> Distribute discount to line items based on their values
             if (calculatedLineItemsDiscount == 0 && invoiceDiscount != 0)
             {
-                var discountPercentage = 0.0;
-                if (data.IsDiscountPercentage)
-                {
-                    discountPercentage = data.TotalDiscount;
-                }
-                else
+                // The summary's discount is always an amount: IsDiscountPercentage is about the lines.
+                var discountPercentage = 0.0m;
+                if (totalAfterDiscount != 0) // else there is nothing to share the discount over
                 {
                     discountPercentage = (invoiceDiscount / Math.Abs(totalAfterDiscount)) * 100;
                 }
                 if (discountPercentage > 0)
                 {
-                    double discountMultiply = 1 - (discountPercentage / 100.0);
+                    decimal discountMultiply = 1 - (discountPercentage / 100.0m);
                     data.LineItems = data.LineItems
                         .Select(lineItem =>
                         {
@@ -1022,7 +1076,7 @@ namespace DocumentExtraction.Processing
                 return;
             }
             //Will look further If the issue is value mismatch; currently there's no use case yet.
-            logger.AppendWarning($"Mismatch between calculated discount ({calculatedLineItemsDiscount}) and extracted discount({invoiceDiscount})");
+            logger.AppendWarning($"Mismatch between calculated discount ({calculatedLineItemsDiscount:0.####}) and extracted discount({invoiceDiscount:0.####})");
         }
 
         /// <summary>
@@ -1050,7 +1104,7 @@ namespace DocumentExtraction.Processing
             }
 
             // Tolerance for rounding errors
-            var tolerance = Math.Pow(0.1, data.DecimalPoint - 1);
+            var tolerance = Money.Unit(data.DecimalPoint - 1);
 
             // NoTax: when lineTax == data.TotalTax and there is freight
             if (Math.Abs(lineTax - data.TotalTax) <= tolerance)
@@ -1069,7 +1123,7 @@ namespace DocumentExtraction.Processing
 
         }
 
-        private double HandleTaxSummary(Invoice data)
+        private decimal HandleTaxSummary(Invoice data)
         {
             var lineTotal = GetRounding(data.LineItems.Sum(x => (x.LineTotal)), data.DecimalPoint, MidpointRounding.AwayFromZero);
             var freight = GetRounding(data.TaxExclusiveFreight == 0 ? data.Freight : data.TaxExclusiveFreight, data.DecimalPoint, MidpointRounding.AwayFromZero);
@@ -1078,16 +1132,16 @@ namespace DocumentExtraction.Processing
             bool isTaxInAllItems = false;
             bool isTaxInFreight = false;
             //bool isTaxInAdditionalFee = false;
-            double adjustedTax = 0;
+            decimal adjustedTax = 0;
 
             //If extracted total match all items assumed tax
-            if (Math.Abs(data.TotalTax - lineTotal * TaxRate / 100) <= Math.Pow(0.1, Math.Max(data.DecimalPoint - 1, 0)))
+            if (Math.Abs(data.TotalTax - lineTotal * TaxRate / 100) <= Money.Unit(Math.Max(data.DecimalPoint - 1, 0)))
             {
                 isTaxInAllItems = true;
             }
-            if (Math.Abs(data.TotalTax - (freight + lineTotal) * TaxRate / 100) <= Math.Pow(0.1, Math.Max(data.DecimalPoint - 1, 0)))
+            if (Math.Abs(data.TotalTax - (freight + lineTotal) * TaxRate / 100) <= Money.Unit(Math.Max(data.DecimalPoint - 1, 0)))
             {
-                if(freight >= 0.01)
+                if(freight >= 0.01m)
                 {
                     isTaxInFreight = true;
                 }
@@ -1193,9 +1247,9 @@ namespace DocumentExtraction.Processing
             }).ToList();
         }
 
-        public double GetTaxMultiply()
+        public decimal GetTaxMultiply()
         {
-            return 1 + TaxRate / 100.0;
+            return 1 + TaxRate / 100.0m;
         }
 
         /// <summary>
@@ -1212,26 +1266,28 @@ namespace DocumentExtraction.Processing
         /// </param>
         protected bool ResolveHasTax(LineItem item, bool inferredFromResidual = false)
         {
-            return item.HasTax ?? (Math.Abs(item.Tax) > 0.0 || inferredFromResidual);
+            return item.HasTax ?? (Math.Abs(item.Tax) > 0.0m || inferredFromResidual);
         }
 
-        public double GetDiscountMultiplyForPercentage(double discountPercentage)
+        public decimal GetDiscountMultiplyForPercentage(decimal discountPercentage)
         {
             return (1 - discountPercentage / 100);
         }
 
         /// <summary>
         /// Get discount amount from line item value, in flat amount.
-        ///     i.e 50% -> subtotal * 0.5
-        ///         0.5 -> 0.5
+        ///     i.e 50%  -> subtotal * 0.5
+        ///         0.5% -> subtotal * 0.005
+        ///         0.5  -> 0.5
         /// Consolidated from the (deprecated) InvoiceHelper; uses the country-aware tax multiply.
         /// </summary>
-        public double GetDiscountAmount(Invoice data, LineItem lineItem)
+        public decimal GetDiscountAmount(Invoice data, LineItem lineItem)
         {
-            if (data.IsDiscountInUnitPrice && !data.IsDiscountPercentage)
+            // An amount off each unit becomes one off the line; a percentage is the same for both.
+            if (data.IsDiscountInUnitPrice && !lineItem.IsLineItemDiscountInPercentage)
             {
-                double unitPriceAfterDiscount = Math.Abs(lineItem.UnitPrice - Math.Abs(lineItem.Discount));
-                double discountAmount = Math.Abs((lineItem.Quantity * lineItem.UnitPrice) - (lineItem.Quantity * unitPriceAfterDiscount));
+                decimal unitPriceAfterDiscount = Math.Abs(lineItem.UnitPrice - Math.Abs(lineItem.Discount));
+                decimal discountAmount = Math.Abs((lineItem.Quantity * lineItem.UnitPrice) - (lineItem.Quantity * unitPriceAfterDiscount));
                 lineItem.Discount = discountAmount;
             }
             if (lineItem.Discount == 0)
@@ -1242,14 +1298,14 @@ namespace DocumentExtraction.Processing
             bool isDiscountBeforeTax = data.IsDiscountAppliedBeforeTax;
             var isDiscountAppliedBeforeTax = isDiscountBeforeTax ? true : IsDiscountAppliedBeforeTax(lineItem);
 
-            double discountRecorded = Math.Abs(lineItem.Discount);
-            double totalRecorded = Math.Abs(lineItem.LineTotal);
+            decimal discountRecorded = Math.Abs(lineItem.Discount);
+            decimal totalRecorded = Math.Abs(lineItem.LineTotal);
 
-            if (data.IsDiscountPercentage || lineItem.IsLineItemDiscountInPercentage)
+            if (lineItem.IsLineItemDiscountInPercentage)
             {
-                double discountMultiply = GetDiscountMultiplyForPercentage(lineItem.Discount);
-                double total = lineItem.UnitPrice * lineItem.Quantity * discountMultiply;
-                if (Math.Abs(Math.Round(total, data.DecimalPointSubtotal) - lineItem.LineTotal) <= 0.02)
+                decimal discountMultiply = GetDiscountMultiplyForPercentage(ReadPercentage(lineItem));
+                decimal total = lineItem.UnitPrice * lineItem.Quantity * discountMultiply;
+                if (Math.Abs(Math.Round(total, data.DecimalPointSubtotal) - lineItem.LineTotal) <= 0.02m)
                 {
                     totalRecorded = lineItem.LineTotal;//total / discountMultiply;
                     data.IsLineTotalTaxExclusive = true;
@@ -1258,12 +1314,15 @@ namespace DocumentExtraction.Processing
 
             if (isDiscountAppliedBeforeTax && lineItem.IsLineItemDiscountInPercentage)
             {
-                if (!data.IsLineTotalTaxExclusive)
+                // Without a quantity or a price there is nothing to compare the total with: the strategies that work the
+                // missing figure out take the total on the price's own basis, so the discount does too.
+                bool nothingToCompare = lineItem.Quantity == 0 || lineItem.UnitPrice == 0;
+                if (!data.IsLineTotalTaxExclusive && !nothingToCompare)
                 {
-                    double totalBeforeTax = totalRecorded / GetTaxMultiply(lineItem);
+                    decimal totalBeforeTax = totalRecorded / GetTaxMultiply(lineItem);
                     if (totalBeforeTax == 0)
                     {
-                        return 0.0; // Avoid division by zero
+                        return 0.0m; // Avoid division by zero
                     }
                     totalRecorded = totalBeforeTax;
                 }
@@ -1272,15 +1331,13 @@ namespace DocumentExtraction.Processing
             //If it's percentage => convert to amount from subtotal
             if (lineItem.IsLineItemDiscountInPercentage)
             {
-                if (lineItem.Discount > 1) // Assuming it's discount rate in plain percentage i.e discount 45%
+                decimal percentage = ReadPercentage(lineItem);
+                // Everything is off: the total can't tell what it was before, the price can.
+                if (percentage == 100)
                 {
-                    return Math.Round((totalRecorded / (1 - discountRecorded / 100)) - totalRecorded, 3);
+                    return Math.Round(Math.Abs(lineItem.UnitPrice * lineItem.Quantity), 3);
                 }
-                else
-                {
-                    // 0 < discount < 1 => assuming it's discount rate in decimal
-                    return Math.Round(totalRecorded / (1 - discountRecorded), 3);
-                }
+                return Math.Round((totalRecorded / (1 - percentage / 100)) - totalRecorded, 3);
             }
             //If it's amount => return the amount
             return Math.Round(discountRecorded, 3);
@@ -1288,42 +1345,53 @@ namespace DocumentExtraction.Processing
 
         /// <summary>
         /// Get discount percentage from line item value, in rate format.
-        ///     i.e 50% -> 50
-        ///         0.5 -> 50
+        ///     i.e 50%  -> 50
+        ///         0.5% -> 0.5
         /// Consolidated from the (deprecated) InvoiceHelper.
         /// </summary>
-        public double GetDiscountPercentage(Invoice data, LineItem detail)
+        public decimal GetDiscountPercentage(Invoice data, LineItem detail)
         {
-            double discountRecorded = Math.Abs(detail.Discount);
-            double totalRecorded = Math.Abs(detail.LineTotal);
-            if (discountRecorded == 0 || totalRecorded + discountRecorded == 0) return 0.0;
+            decimal discountRecorded = Math.Abs(detail.Discount);
+            decimal totalRecorded = Math.Abs(detail.LineTotal);
+            if (discountRecorded == 0 || totalRecorded + discountRecorded == 0) return 0.0m;
             //If it's percentage => convert to amount from subtotal
             if (detail.IsLineItemDiscountInPercentage)
             {
-                if (detail.Discount > 1) // 50% => 50
-                {
-                    //Return as percentage
-                    return Math.Round(discountRecorded, 3, MidpointRounding.ToZero);
-                }
-                else
-                {
-                    // 0 < discount < 1 => convert to percentage
-                    return Math.Round(discountRecorded * 100, 3);
-                }
+                return Math.Round(ReadPercentage(detail), 3, MidpointRounding.ToZero);
             }
             //If it's amount => return the percentage by using subtotal
             return Math.Round((discountRecorded / (totalRecorded + discountRecorded)) * 100, 3);
         }
 
+        /// <summary>
+        /// A percentage discount, in percent: 5 for "5%" and for "-5%". What the cell prints with a "%" is meant as printed.
+        /// Under a "%" header a bare 0.05 may also be a fraction (5%): it is one only when the line total says so.
+        /// </summary>
+        private decimal ReadPercentage(LineItem item)
+        {
+            decimal read = Math.Abs(item.Discount);
+            if (read >= 1 || item.SectionDiscount.OriginalString.Contains('%')) return read;
+
+            decimal price = Math.Abs(item.Quantity * item.UnitPrice), total = Math.Abs(item.LineTotal), tax = GetTaxMultiply(item);
+            // How far the line total is from the price less the percentage, without or with tax.
+            decimal Off(decimal percentage)
+            {
+                decimal net = price * GetDiscountMultiplyForPercentage(percentage);
+                return Math.Min(Math.Abs(total - net), Math.Abs(total - net * tax));
+            }
+            decimal fraction = Off(read * 100);
+            return price > 0 && total > 0 && fraction <= Math.Max(0.05m, 0.005m * total) && fraction < Off(read) ? read * 100 : read;
+        }
+
         private bool IsDiscountAppliedBeforeTax(LineItem item)
         {
             var lineTotal = item.LineTotal;
-            var tolerance = Math.Pow(0.1, 1);
-            double lineTotalWithDiscount;
+            var tolerance = Money.Unit(1);
+            decimal lineTotalWithDiscount;
             if (item.IsLineItemDiscountInPercentage)
             {
                 // Percentage discount
-                lineTotalWithDiscount = item.Quantity * item.UnitPrice * (1 - item.Discount / 100);
+                lineTotalWithDiscount = item.Quantity * item.UnitPrice * GetDiscountMultiplyForPercentage(ReadPercentage(item));
             }
             else
             {
@@ -1338,19 +1406,19 @@ namespace DocumentExtraction.Processing
             return false;
         }
 
-        public double GetTaxMultiply(LineItem item)
+        public decimal GetTaxMultiply(LineItem item)
         {
-            return ResolveHasTax(item) ? GetTaxMultiply() : 1.0;
+            return ResolveHasTax(item) ? GetTaxMultiply() : 1.0m;
         }
 
-        public double GetSpecialTaxMultiply()
+        public decimal GetSpecialTaxMultiply()
         {
             return 1 + SpecialTaxRate / 100;
         }
 
-        public double GetSpecialtaxMultiply(LineItem item)
+        public decimal GetSpecialtaxMultiply(LineItem item)
         {
-            return item.HasSpecialTax == true ? GetSpecialTaxMultiply() : 1.0;
+            return item.HasSpecialTax == true ? GetSpecialTaxMultiply() : 1.0m;
         }
 
         /// <summary>
@@ -1362,7 +1430,7 @@ namespace DocumentExtraction.Processing
         public void HandleFreightAsLineItem(Invoice data, LineItem item)
         {
             //Usually if freight declared as line item in invoice, it is stored in total value
-            double freightCost = item.LineTotal;
+            decimal freightCost = item.LineTotal;
             if (freightCost == 0 && item.UnitPrice != 0)
             {
                 freightCost = item.UnitPrice;
@@ -1387,15 +1455,15 @@ namespace DocumentExtraction.Processing
         public void HandleAdditionalFeeAsLineItem(Invoice data, LineItem item)
         {
             //Usually if freight declared as line item in invoice, it is stored in total value
-            double additionalFee = item.LineTotal;
+            decimal additionalFee = item.LineTotal;
 
             //Unless specified from additional parameter handling, if Freight tax type is not defined, defaulted to noTax
             if (data.AdditionalFeeTaxType == (byte)ApplicationConstant.FEE_TAX_TYPE.UNDEFINED)
             {
                 data.AdditionalFeeTaxType = (byte)(ApplicationConstant.FEE_TAX_TYPE.NOTAX);
             }
-            double exGstCost = additionalFee;
-            double incGstCost = additionalFee;
+            decimal exGstCost = additionalFee;
+            decimal incGstCost = additionalFee;
             switch ((byte)data.AdditionalFeeTaxType)
             {
                 case (byte)ApplicationConstant.FEE_TAX_TYPE.EXCLUSIVE:
@@ -1413,7 +1481,7 @@ namespace DocumentExtraction.Processing
             item.UnitPriceTaxInclusive = incGstCost;
             item.LineTotalTaxExclusive = exGstCost;
             item.LineTotalTaxInclusive = incGstCost;
-            item.Quantity = 1.0;
+            item.Quantity = 1.0m;
             item.Tax = incGstCost - exGstCost;
             //If for some reason it is exclude from calculation previously, then include it back
             item.ExcludeFromCalculations = false;
@@ -1425,23 +1493,23 @@ namespace DocumentExtraction.Processing
         /// UNDEFINED is treated as NOTAX (passthrough) at line scope; the invoice-level heuristic still resolves
         /// any rolled-up freight in Finalize.
         /// </summary>
-        protected (double exclusive, double inclusive, double tax) ApplyFeeTax(double amount, byte feeTaxType)
+        protected (decimal exclusive, decimal inclusive, decimal tax) ApplyFeeTax(decimal amount, byte feeTaxType)
         {
-            double taxMultiply = GetTaxMultiply();
+            decimal taxMultiply = GetTaxMultiply();
             switch (feeTaxType)
             {
                 case (byte)ApplicationConstant.FEE_TAX_TYPE.EXCLUSIVE:
-                    double exc = amount;
-                    double incFromExc = exc * taxMultiply;
+                    decimal exc = amount;
+                    decimal incFromExc = exc * taxMultiply;
                     return (exc, incFromExc, incFromExc - exc);
                 case (byte)ApplicationConstant.FEE_TAX_TYPE.INCLUSIVE:
-                    double inc = amount;
-                    double excFromInc = inc / taxMultiply;
+                    decimal inc = amount;
+                    decimal excFromInc = inc / taxMultiply;
                     return (excFromInc, inc, inc - excFromInc);
                 case (byte)ApplicationConstant.FEE_TAX_TYPE.NOTAX:
                 case (byte)ApplicationConstant.FEE_TAX_TYPE.UNDEFINED:
                 default:
-                    return (amount, amount, 0.0);
+                    return (amount, amount, 0.0m);
             }
         }
 
@@ -1470,27 +1538,28 @@ namespace DocumentExtraction.Processing
         }
 
 
-        public static double GetRounding(double value, int decimalPoint = ApplicationConstant.DEFAULT_ROUNDING, MidpointRounding option = MidpointRounding.ToZero)
+        public static decimal GetRounding(decimal value, int decimalPoint = ApplicationConstant.DEFAULT_ROUNDING, MidpointRounding option = MidpointRounding.ToZero)
         {
-            return Math.Round(value, decimalPoint, option);
+            // A division leaves 99.999... where the sum is 100, which ToZero would cut to 99.99: settle that first.
+            return Math.Round(Math.Round(value, 12), decimalPoint, option);
         }
 
-        public bool IsLineItemAccurate(LineItem item, out double variance, bool usingLineTotal = true, bool discountIncludeAdditionalFee = false, double margin = 0.3)
+        public bool IsLineItemAccurate(LineItem item, out decimal variance, bool usingLineTotal = true, bool discountIncludeAdditionalFee = false, decimal margin = 0.3m)
         {
             //Compare the actual total vs recalculated total
             //Margin of error = 0.1
-            double discountMultiply = 1 - item.Discount / 100;
+            decimal discountMultiply = 1 - item.Discount / 100;
 
-            double calculatedSubTotal = discountIncludeAdditionalFee ?
+            decimal calculatedSubTotal = discountIncludeAdditionalFee ?
                 (item.UnitPriceTaxInclusive * item.Quantity + item.AdditionalFees + item.Freight) * discountMultiply
                 :
                 (item.UnitPriceTaxInclusive * item.Quantity) * discountMultiply + item.AdditionalFees + item.Freight;
-            double calculatedSubTotalBeforeSpecialTax = calculatedSubTotal / this.GetSpecialtaxMultiply(item);
+            decimal calculatedSubTotalBeforeSpecialTax = calculatedSubTotal / this.GetSpecialtaxMultiply(item);
             variance = usingLineTotal ?
                 Math.Abs(item.LineTotal - calculatedSubTotal) //Using LineTotal as reference
                 :
                 Math.Abs(item.LineTotalTaxInclusive - calculatedSubTotal); // using Recalculated total (variance due to rounding)
-            double varianceBeforeSpecialTax = usingLineTotal
+            decimal varianceBeforeSpecialTax = usingLineTotal
                 ?
                 Math.Abs(item.LineTotal - calculatedSubTotalBeforeSpecialTax) //Using LineTotal as reference
                 :
@@ -1509,10 +1578,10 @@ namespace DocumentExtraction.Processing
         /// <param name="item"></param>
         /// <param name="discountIncludeAdditionalFee"></param>
         /// <returns></returns>
-        public virtual double GetCalclulatedLineTotal(Invoice data, LineItem item)
+        public virtual decimal GetCalclulatedLineTotal(Invoice data, LineItem item)
         {
             bool isTaxInclusive = data.IsSubtotalTaxInclusive;
-            double calclulatedLinetTotal = 0.0;
+            decimal calclulatedLinetTotal = 0.0m;
             if (item.LineTotal == 0 && data.IsProcessedUsingRawExtraction)
             {
                 if (isTaxInclusive)
@@ -1577,6 +1646,7 @@ namespace DocumentExtraction.Processing
 
         /// <summary>
         /// Checking Tax indicator for a line item (may get overwritten by core logic
+        /// Call it after GetDiscountAmount, and before item.Discount is overwritten with the percentage.
         /// </summary>
         /// <param name="item"></param>
         /// <param name="exceptionError"></param>
@@ -1586,10 +1656,13 @@ namespace DocumentExtraction.Processing
         {
             mismatch = false;
             exceptionError = null;
-            double margin = 0.3;
+            decimal margin = 0.3m;
             bool hasTax = false;
 
-            var discountMultiply = 1 - item.Discount / 100;
+            // Goods less the line's discount: a percentage of them, or an amount (off the size of a negative line too).
+            decimal LessDiscount(decimal goods) => item.IsLineItemDiscountInPercentage
+                ? goods * GetDiscountMultiplyForPercentage(ReadPercentage(item))
+                : goods - Math.Sign(goods) * Math.Abs(item.Discount);
             try
             {
                 if (ResolveHasTax(item))
@@ -1601,10 +1674,10 @@ namespace DocumentExtraction.Processing
                 //    item.Quantity = GetRounding(item.LineTotal / item.UnitPrice);
                 //}
                 //Consider taxable subtotal as price after freight and additional fee, and discount
-                double calculatedLineTotal = discountIncludeAdditionalFee ?
-                    (item.UnitPrice * item.Quantity + item.AdditionalFees + item.Freight) * discountMultiply // AdditionalFees have discount applied
+                decimal calculatedLineTotal = discountIncludeAdditionalFee ?
+                    LessDiscount(item.UnitPrice * item.Quantity + item.AdditionalFees + item.Freight) // AdditionalFees have discount applied
                     :
-                    (item.UnitPrice * item.Quantity) * discountMultiply + item.AdditionalFees + item.Freight;// AdditionalFees doesn't included in discount
+                    LessDiscount(item.UnitPrice * item.Quantity) + item.AdditionalFees + item.Freight;// AdditionalFees doesn't included in discount
                 //If for some reason calculated total is 0 but not extracted line total, then mismatch.
                 //A missing quantity or price says nothing about tax: the line's own flag still stands.
                 if (calculatedLineTotal == 0 && item.LineTotal != 0)
@@ -1649,11 +1722,11 @@ namespace DocumentExtraction.Processing
 
         //}
 
-        public virtual double GetTax(LineItem item, bool isTaxExlusive, bool isTaxIncludeFreight, bool isTaxIncludeAdditionalFee)
+        public virtual decimal GetTax(LineItem item, bool isTaxExlusive, bool isTaxIncludeFreight, bool isTaxIncludeAdditionalFee)
         {
-            double tax = 0.0;
+            decimal tax = 0.0m;
             //Get taxable income
-            double taxableIncome = isTaxExlusive ?
+            decimal taxableIncome = isTaxExlusive ?
                 item.UnitPriceTaxExclusive * item.Quantity
                 :
                 item.UnitPriceTaxInclusive * item.Quantity;
@@ -1674,7 +1747,7 @@ namespace DocumentExtraction.Processing
         /// <param name="data"></param>
         /// <param name="feeTaxType"></param>
         /// <param name="actualTotalAmount"></param>
-        public virtual void RecalculateFreight(Invoice data, byte feeTaxType, double actualTotalAmount)
+        public virtual void RecalculateFreight(Invoice data, byte feeTaxType, decimal actualTotalAmount)
         {
             //GetInvoiceFreightTaxType(data);
             //If freight in invoice summary is 0 but line item has freight, then recalculate freight
@@ -1730,13 +1803,13 @@ namespace DocumentExtraction.Processing
         /// </summary>
         private double GetRecalculateConfidence(Invoice data) => InvoiceConfidence.Explain(data).Confidence;
 
-        public virtual void HandleInvoiceDiscountAsLineItem(Invoice invoice, double lineItemsDiscount)
+        public virtual void HandleInvoiceDiscountAsLineItem(Invoice invoice, decimal lineItemsDiscount)
         {
             //Handling discount
             //If line item don't have discount, but invoice has discount, treat it as separate line item for now
             if (lineItemsDiscount == 0 && invoice.TotalDiscount != 0)
             {
-                double discountAmount = -1 * Math.Abs(invoice.TotalDiscount);
+                decimal discountAmount = -1 * Math.Abs(invoice.TotalDiscount);
                 invoice.LineItems.Add(new LineItem()
                 {
                     Description = "Discount",
@@ -1753,7 +1826,7 @@ namespace DocumentExtraction.Processing
 
             }
             //If there's calculated discount value -> Overwrite invoice discount; further processing will be considered if rounding issues arise
-            else if (lineItemsDiscount != 0.0)
+            else if (lineItemsDiscount != 0.0m)
             {
                 invoice.TotalDiscount = lineItemsDiscount;
             }
@@ -1766,15 +1839,15 @@ namespace DocumentExtraction.Processing
             {
                 return false;
             }
-            double tolerance = Math.Pow(0.1, Math.Max(invoice.DecimalPoint - 1, 0));
+            decimal tolerance = Money.Unit(Math.Max(invoice.DecimalPoint - 1, 0));
 
-            double additionalFeeTax = invoice.ApplyTaxToAdditionalFees
-                ? (invoice.AdditionalFees * TaxRate / 100.0)
-                : 0.0;
+            decimal additionalFeeTax = invoice.ApplyTaxToAdditionalFees
+                ? (invoice.AdditionalFees * TaxRate / 100.0m)
+                : 0.0m;
 
-            double freightTax = invoice.ApplyTaxToFreight
-                ? (invoice.Freight * TaxRate / 100.0)
-                : 0.0;
+            decimal freightTax = invoice.ApplyTaxToFreight
+                ? (invoice.Freight * TaxRate / 100.0m)
+                : 0.0m;
 
             // If total tax is fully explained by either additional fees or freight alone, nothing to apply to items.
             if (Math.Abs(invoice.TotalTax - additionalFeeTax) <= tolerance ||
@@ -1783,8 +1856,8 @@ namespace DocumentExtraction.Processing
                 return false;
             }
 
-            double lineItemsTax = invoice.LineItems.Sum(x => x.Tax);
-            double remainingTax = invoice.TotalTax - additionalFeeTax - freightTax;
+            decimal lineItemsTax = invoice.LineItems.Sum(x => x.Tax);
+            decimal remainingTax = invoice.TotalTax - additionalFeeTax - freightTax;
 
             // Apply only if line items have no tax yet and remaining tax is significant.
             return lineItemsTax == 0 && remainingTax > tolerance;

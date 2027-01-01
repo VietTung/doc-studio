@@ -122,7 +122,7 @@ namespace DocumentExtraction.Server.Models
         public bool IsDefaultProcessor { get; set; }
         public bool Succeeded { get; set; }
         public bool Selected { get; set; }
-        public double RoundingAmount { get; set; }
+        public decimal RoundingAmount { get; set; }
         public int LineItemCount { get; set; }
         public double Confidence { get; set; }
         public ConfidenceBreakdown? ConfidenceBreakdown { get; set; }

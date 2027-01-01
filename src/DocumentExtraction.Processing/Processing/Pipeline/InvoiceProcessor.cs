@@ -198,7 +198,7 @@ namespace DocumentExtraction.Processing.Pipeline
                 processedInvoice = await ProcessExtractedInvoice(fullFileName, structured_invoice, abns, operationLog, request, attempts);
                 if (processedInvoice != null)
                 {
-                    if ((Math.Abs(processedInvoice.RoundingAmount) > 1.0 || FailedStatuses.Contains(processedInvoice.ProcessStatus)) && _options.RetryWithRawData && !useInternal)
+                    if ((Math.Abs(processedInvoice.RoundingAmount) > 1.0m || FailedStatuses.Contains(processedInvoice.ProcessStatus)) && _options.RetryWithRawData && !useInternal)
                     {
                         var rawFieldMappers = await _data.GetFieldMappersAsync(abns);
                         raw_invoice = ConvertJsonToInvoice(rawInvoice, rawFieldMappers, operationLog);
@@ -495,7 +495,7 @@ namespace DocumentExtraction.Processing.Pipeline
             logger ??= NullLogger.Instance;
             string source = invoice.IsProcessedUsingRawExtraction ? "raw" : "structured";
             invoice.KeepPrintedTotals();
-            double minVariance = double.MaxValue;
+            decimal minVariance = decimal.MaxValue;
             Invoice nearestAccurateInvoice = new Invoice(invoice);
             CoreProcessorRunResult? best = null;
             PrintedAgreement bestAgreement = default;
@@ -566,7 +566,7 @@ namespace DocumentExtraction.Processing.Pipeline
                     if (nearestAccurateInvoice.ProcessStatus != Invoice.ProcessStatusType.RoundingError)
                     {
                         nearestAccurateInvoice = extractedInvoice;
-                        nearestAccurateInvoice.RoundingAmount = 999999.99;
+                        nearestAccurateInvoice.RoundingAmount = 999999.99m;
                     }
 
                     continue;

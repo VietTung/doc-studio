@@ -34,19 +34,19 @@ namespace DocumentExtraction.Domain.Entities
         public DateTime CreateDate { get; set; } = TimezoneHelper.CurrentDateTime;
         public DateOnly DueDate { get; set; }
         public DateTime LastUpdatedDateTime { get; set; } = TimezoneHelper.CurrentDateTime;
-        public double? SubTotal { get; set; }
-        public double Freight { get; set; }
-        public double TaxExclusiveFreight { get; set; }
-        public double TaxInclusiveFreight { get; set; }
-        public double TotalTax { get; set; }
+        public decimal? SubTotal { get; set; }
+        public decimal Freight { get; set; }
+        public decimal TaxExclusiveFreight { get; set; }
+        public decimal TaxInclusiveFreight { get; set; }
+        public decimal TotalTax { get; set; }
         //public double TotalSpecialTax { get; set; }
-        public double TotalDiscount { get; set; }
-        public double TotalAmount { get; set; }
+        public decimal TotalDiscount { get; set; }
+        public decimal TotalAmount { get; set; }
 
         /// <summary>
         /// rounding amount (LinesTotal - TotalDiscount + AdditionalFees + TotalTax - TotalAmount)
         /// </summary>
-        public double RoundingAmount { get; set; }
+        public decimal RoundingAmount { get; set; }
         public string? ReferenceNumber { get; set; }
         public string? SupplierName { get; set; }
         public string? OrderReferenceNumber { get; set; }
@@ -58,8 +58,8 @@ namespace DocumentExtraction.Domain.Entities
         public string? Memo { get; set; }
         public bool IsProcessedUsingRawExtraction { get; set; }
         public double Confidence { get; set; } = 0.0;
-        public double Credit { get; set; }
-        public double StampDuty { get; set; }
+        public decimal Credit { get; set; }
+        public decimal StampDuty { get; set; }
         public string? UserNotes { get; set; }
 
         public int? CoreProcessorId { get; set; }
@@ -67,7 +67,7 @@ namespace DocumentExtraction.Domain.Entities
         {
         }
 
-        public InvoiceDB(int invoiceId, Guid emailAttachmentId, string supplierABN, string countryCode, string invoiceNumber, DateOnly invoiceDate, DateTime createdDate, DateOnly dueDate, DateTime lastUpdatedDateTime, double? subTotal, double freight, double taxExclusiveFreight, double taxInclusiveFreight, double totalTax, double totalDiscount, double totalAmount, double rounding, string? referenceNumber, string? supplierName, string? orderReferenceNumber, string? bSB, string? bankAccount, string? deliverTo, DateTime? resetDate, ProcessStatusType processStatus, string? memo, double confidence, bool isProcessedUsingRawExtraction, double credit, int? coreProcessorId, double stampDuty, string? userNotes)
+        public InvoiceDB(int invoiceId, Guid emailAttachmentId, string supplierABN, string countryCode, string invoiceNumber, DateOnly invoiceDate, DateTime createdDate, DateOnly dueDate, DateTime lastUpdatedDateTime, decimal? subTotal, decimal freight, decimal taxExclusiveFreight, decimal taxInclusiveFreight, decimal totalTax, decimal totalDiscount, decimal totalAmount, decimal rounding, string? referenceNumber, string? supplierName, string? orderReferenceNumber, string? bSB, string? bankAccount, string? deliverTo, DateTime? resetDate, ProcessStatusType processStatus, string? memo, double confidence, bool isProcessedUsingRawExtraction, decimal credit, int? coreProcessorId, decimal stampDuty, string? userNotes)
         {
             InvoiceId = invoiceId;
             EmailAttachmentId = emailAttachmentId;

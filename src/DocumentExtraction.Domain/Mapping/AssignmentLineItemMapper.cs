@@ -71,16 +71,16 @@ namespace DocumentExtraction.Domain.Mapping
                 case "ProductCode": _item.ProductCode = rawValue; break;
                 case "Description": _item.Description = rawValue; break;
                 case "LineItemAdditionalFees": _item.SectionAdditionalFee = UpdateAdditionalFee(MakeSection(column, rawValue)); break;
-                case "UnitPrice": _item.UnitPrice = GetDouble(rawValue); break;
-                case "UnitPriceIncludingGst": _item.UnitPriceTaxInclusive = GetDouble(rawValue); break;
-                case "UnitPriceExcludingGst": _item.UnitPriceTaxExclusive = GetDouble(rawValue); break;
+                case "UnitPrice": _item.UnitPrice = GetDecimal(rawValue); break;
+                case "UnitPriceIncludingGst": _item.UnitPriceTaxInclusive = GetDecimal(rawValue); break;
+                case "UnitPriceExcludingGst": _item.UnitPriceTaxExclusive = GetDecimal(rawValue); break;
                 case "Discount": _item.SectionDiscount = MakeSection(column, rawValue); break;
-                case "LineTotal": _item.LineTotal = GetDouble(rawValue); break;
-                case "LineTotalIncludingGst": _item.LineTotalTaxInclusive = GetDouble(rawValue); break;
-                case "LineTotalExcludingGst": _item.LineTotalTaxExclusive = GetDouble(rawValue); break;
+                case "LineTotal": _item.LineTotal = GetDecimal(rawValue); break;
+                case "LineTotalIncludingGst": _item.LineTotalTaxInclusive = GetDecimal(rawValue); break;
+                case "LineTotalExcludingGst": _item.LineTotalTaxExclusive = GetDecimal(rawValue); break;
                 case "LineItemTax": _item.Tax = GetTax(rawValue); break;
                 case "LineItemSpecialTax": _item.SpecialTax = GetSpecialTax(rawValue); break;
-                case "LineItemFreight": _item.Freight = GetDouble(rawValue); break;
+                case "LineItemFreight": _item.Freight = GetDecimal(rawValue); break;
                 case "Brand": _item.BrandName = rawValue; break;
                 case "Measurement": _item.UnitOfMeasure = rawValue; break;
                 case "Category": _item.Category = rawValue; break;
@@ -103,8 +103,8 @@ namespace DocumentExtraction.Domain.Mapping
             }
         }
 
-        private static SectionDetail<double> MakeSection(string column, string? rawValue)
-            => new SectionDetail<double>(rawValue ?? string.Empty, column, GetDouble(rawValue));
+        private static SectionDetail<decimal> MakeSection(string column, string? rawValue)
+            => new SectionDetail<decimal>(rawValue ?? string.Empty, column, GetDecimal(rawValue));
 
         private static List<string> SplitIndicators(string? value)
             => string.IsNullOrEmpty(value)
@@ -113,9 +113,9 @@ namespace DocumentExtraction.Domain.Mapping
 
         // ---- coercions lifted from LineItemMapper (removed with the greedy mapper in Phase 6) ----
 
-        private SectionDetail<double> UpdateAdditionalFee(SectionDetail<double> additionalFee)
+        private SectionDetail<decimal> UpdateAdditionalFee(SectionDetail<decimal> additionalFee)
         {
-            SectionDetail<double> _currentAdditionalFee = _item.SectionAdditionalFee;
+            SectionDetail<decimal> _currentAdditionalFee = _item.SectionAdditionalFee;
 
             bool isWet = ApplicationConstant.WET_TAX_KEYWORD.Any(additionalFee.KeywordFound.ToLower().Contains)
                 && (additionalFee.Value > 0 || ApplicationConstant.TAX_KEYWORD.Any(additionalFee.OriginalString.ToLower().Contains));
@@ -148,13 +148,13 @@ namespace DocumentExtraction.Domain.Mapping
         }
 
         // The rules live in LineItemTaxIndicator, shared with internal extraction (2026-10-17).
-        private double GetTax(string? taxString, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA) =>
+        private decimal GetTax(string? taxString, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA) =>
             LineItemTaxIndicator.ReadTax(taxString, _item, countryCode);
 
-        private double GetSpecialTax(string? taxString, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA) =>
+        private decimal GetSpecialTax(string? taxString, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA) =>
             LineItemTaxIndicator.ReadSpecialTax(taxString, _item, countryCode);
 
-        private static double GetDouble(string? value)
-            => string.IsNullOrWhiteSpace(value) ? 0.0 : ValueParser.ConvertToDouble(value) ?? 0.0;
+        private static decimal GetDecimal(string? value)
+            => string.IsNullOrWhiteSpace(value) ? 0.0m : ValueParser.ConvertToDecimal(value) ?? 0.0m;
     }
 }

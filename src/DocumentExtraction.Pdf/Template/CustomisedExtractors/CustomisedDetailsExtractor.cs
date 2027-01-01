@@ -475,7 +475,11 @@ namespace DocumentExtraction.Pdf.Template.CustomisedExtractors
                 {
                     if (detail.SubTotal != 0 && temporaryPrice != 0)
                     {
-                        detail.Quantity = Math.Round(detail.SubTotal / temporaryPrice, 2);
+                        // 0 when the discount leaves it open: processing works it out then, and the line goes to review.
+                        var discount = section.FindChildByType(typeof(SectionInvoiceDetailsDiscount)) as SectionInvoiceDetailsDiscount;
+                        bool hasDiscount = discount != null && discount.IsMapped();
+                        detail.Quantity = MissingQuantity.Solve(detail.SubTotal, temporaryPrice, hasDiscount ? discount.GetValue() : 0,
+                            hasDiscount ? discount.Text : null, hasDiscount ? discount.Keywords : null) ?? 0;
                         //( => means minus
                         if (detail.Quantity > 0 && sectionSubTotal.Text.Contains("("))
                         {

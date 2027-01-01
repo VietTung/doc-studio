@@ -111,7 +111,7 @@ namespace DocumentExtraction.Processing.Pipeline
         public bool IsDefaultProcessor { get; init; }
         /// <summary>True when the processor returned an invoice with line items and rounding under 1.</summary>
         public bool Succeeded { get; init; }
-        public double RoundingAmount { get; init; }
+        public decimal RoundingAmount { get; init; }
         public int LineItemCount { get; init; }
         public double Confidence { get; init; }
         public Invoice.ProcessStatusType ProcessStatus { get; init; }

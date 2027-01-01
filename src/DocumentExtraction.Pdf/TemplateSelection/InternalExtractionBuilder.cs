@@ -73,7 +73,9 @@ namespace DocumentExtraction.Pdf.TemplateSelection
                     }
                     // The one flag the native output has, when something set it and the line has no cells to read instead.
                     if (detail.IsGSTFree && (c is null or { Tax: null, SpecialTax: null, Discount: null })) line.HasTax = false;
-                    line.ReadDiscountKind();
+                    line.ReadDiscountKind(taxRate);
+                    // With no quantity the engine makes the total 0 as well, and the line would be left out of the review.
+                    if (line.DiscountKindUnknown && line.LineTotal == 0) line.LineTotal = line.PrintedLineTotal ?? 0;
                     invoice.LineItems.Add(line);
                 }
                 invoice.ClassifyLines(taxRate);

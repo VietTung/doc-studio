@@ -60,6 +60,10 @@ namespace DocumentExtraction.Domain.Shared.Helpers
             return null;
         }
 
+        /// <summary>As <see cref="ConvertToDouble"/>, for processing. Null also for a number no invoice can hold.</summary>
+        public static decimal? ConvertToDecimal(string input, CultureInfo? culture = null) =>
+            Money.FromDouble(ConvertToDouble(input, null, culture));
+
         public static DateTime? ConvertToDatetime(string input, List<RegexPattern>? regexpatterns = null, CultureInfo? culture = null)
         {
             if (string.IsNullOrWhiteSpace(input))
@@ -144,7 +148,7 @@ namespace DocumentExtraction.Domain.Shared.Helpers
             return element.ValueKind switch
             {
                 JsonValueKind.String => element.GetString() ?? string.Empty,
-                JsonValueKind.Number => element.GetInt64().ToString(),
+                JsonValueKind.Number => element.GetRawText(),
                 JsonValueKind.True => "true",
                 JsonValueKind.False => "false",
                 _ => element.ToString() ?? string.Empty,

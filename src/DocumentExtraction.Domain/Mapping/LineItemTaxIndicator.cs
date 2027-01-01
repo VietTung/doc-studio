@@ -38,13 +38,13 @@ namespace DocumentExtraction.Domain.Mapping
         // A plain number: an optional currency, sign or brackets around digits, an optional trailing percent.
         private static readonly Regex Numeric = new(@"^\(?-?\s*(?:[A-Z]{0,3}\$)?\s*-?(?=[\d.,]*\d)(?:\d[\d,]*)?(?:\.\d+)?\s*-?\)?\s*(%)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        public static double ReadTax(string? taxString, LineItem item, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA)
+        public static decimal ReadTax(string? taxString, LineItem item, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA)
         {
             if (string.IsNullOrWhiteSpace(taxString))
             {
                 // Tax cell present but empty => unknown, let the processors infer.
                 item.HasTax = null;
-                return 0.0;
+                return 0.0m;
             }
             string text = taxString.Trim().ToLowerInvariant();
             // Before the number: a WET rate is a keyword too ("41.9%", GST and WET together).
@@ -53,41 +53,41 @@ namespace DocumentExtraction.Domain.Mapping
             {
                 // An explicit zero is confidently GST-free.
                 item.HasTax = Math.Abs(value) > 0;
-                return item.HasTax == true && isRate ? 1.0 : value;
+                return item.HasTax == true && isRate ? 1.0m : value;
             }
             if (IsNo(text))
             {
                 item.HasTax = false;
-                return 0.0;
+                return 0.0m;
             }
             if (Has(text, ApplicationConstant.TAX_KEYWORD))
             {
                 item.HasTax = true;
-                return 1.0;
+                return 1.0m;
             }
             item.HasTax = null;
-            return 0.0;
+            return 0.0m;
         }
 
-        public static double ReadSpecialTax(string? taxString, LineItem item, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA)
+        public static decimal ReadSpecialTax(string? taxString, LineItem item, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA)
         {
             if (item.HasSpecialTax == true || (!string.IsNullOrEmpty(taxString) && taxString.Trim().ToLowerInvariant() == "true"))
             {
                 item.HasSpecialTax = true;
-                return 1.0;
+                return 1.0m;
             }
             if (string.IsNullOrWhiteSpace(taxString))
             {
                 // An empty cell says nothing: unknown, like an empty tax cell (tri-state, 2026-10-18).
                 item.HasSpecialTax = null;
-                return 0.0;
+                return 0.0m;
             }
             if (ReadNumber(taxString, countryCode) is var (value, isRate))
             {
                 bool flagged = Math.Abs(value) > 0;
                 item.HasSpecialTax = flagged;
-                if (!flagged) return 0.0;
-                if (isRate) return 1.0;
+                if (!flagged) return 0.0m;
+                if (isRate) return 1.0m;
                 item.SpecialTaxAmount = value;
                 return value;
             }
@@ -95,25 +95,25 @@ namespace DocumentExtraction.Domain.Mapping
             if (IsNo(text))
             {
                 item.HasSpecialTax = false;
-                return 0.0;
+                return 0.0m;
             }
             if (Has(text, ApplicationConstant.WET_TAX_KEYWORD) || Has(text, YesMarks))
             {
                 item.HasSpecialTax = true;
-                return 1.0;
+                return 1.0m;
             }
             item.HasSpecialTax = null;
-            return 0.0;
+            return 0.0m;
         }
 
         /// <summary>The cell as a number, when it is one; <c>IsRate</c> when it ends in "%".</summary>
-        private static (double Value, bool IsRate)? ReadNumber(string text, string countryCode)
+        private static (decimal Value, bool IsRate)? ReadNumber(string text, string countryCode)
         {
             var match = Numeric.Match(text.Trim());
             if (!match.Success) return null;
             var culture = ApplicationConstant.COUNTRY_CULTURE_INFOS.TryGetValue(countryCode, out var c) ? c : CultureInfo.InvariantCulture;
-            double? value = ValueParser.ConvertToDouble(text.Replace("%", string.Empty), null, culture);
-            return value is double v ? (v, match.Groups[1].Success) : null;
+            decimal? value = ValueParser.ConvertToDecimal(text.Replace("%", string.Empty), culture);
+            return value is decimal v ? (v, match.Groups[1].Success) : null;
         }
 
         // A keyword of one or two letters only as a whole word; longer keywords and symbols anywhere in the text.

@@ -7,7 +7,7 @@ namespace DocumentExtraction.Processing
 {
     public static class InvoiceHelper
     {
-        public static Invoice RoundWithExtractedTotal(Invoice invoice, double actualTotalAmount, double taxBeforeDiscount, int decimalPoint = ApplicationConstant.DEFAULT_ROUNDING)
+        public static Invoice RoundWithExtractedTotal(Invoice invoice, decimal actualTotalAmount, decimal taxBeforeDiscount, int decimalPoint = ApplicationConstant.DEFAULT_ROUNDING)
         {
             if (invoice.CalculatedLinesTotal < 0 && invoice.TotalDiscount > 0)
                 invoice.TotalDiscount *= -1;
@@ -21,7 +21,7 @@ namespace DocumentExtraction.Processing
             {
                 invoice.RoundingAmount = Math.Round(actualTotalAmount - invoice.TotalAmount, decimalPoint);
                 // Special case to handle negative rounding when discount is applied with quantity in decimals and discount amount is small
-                if (invoice.RoundingAmount < 0.01 && invoice.RoundingAmount > -0.25)
+                if (invoice.RoundingAmount < 0.01m && invoice.RoundingAmount > -0.25m)
                 {
                     invoice.RoundingAmount = Math.Abs(invoice.RoundingAmount);
                 }
@@ -32,7 +32,7 @@ namespace DocumentExtraction.Processing
         }
 
 
-        public static Invoice RoundWithExtractedTotalWithMinusTotalAmount(Invoice invoice, double actualTotalAmount)
+        public static Invoice RoundWithExtractedTotalWithMinusTotalAmount(Invoice invoice, decimal actualTotalAmount)
         {
             if (actualTotalAmount == 0)
                 actualTotalAmount = invoice.TotalAmount;
@@ -52,7 +52,7 @@ namespace DocumentExtraction.Processing
             return invoice;
         }
 
-        public static void CreditNoteCalculateFreight(this Invoice invoice, double actualTotalAmount, double taxPercentage = ApplicationConstant.DEFAULT_TAX_RATE.AUS_PERCENTAGE)
+        public static void CreditNoteCalculateFreight(this Invoice invoice, decimal actualTotalAmount, decimal taxPercentage = ApplicationConstant.DEFAULT_TAX_RATE.AUS_PERCENTAGE)
         {
             if (invoice == null || invoice.LineItems == null || invoice.LineItems.Count == 0) return;
 
@@ -92,7 +92,7 @@ namespace DocumentExtraction.Processing
             }
         }
 
-        public static void CalculatePossibleGST(this Invoice invoice, double taxRate = ApplicationConstant.DEFAULT_TAX_RATE.AUS, int decimalPoint = ApplicationConstant.DEFAULT_ROUNDING)
+        public static void CalculatePossibleGST(this Invoice invoice, decimal taxRate = ApplicationConstant.DEFAULT_TAX_RATE.AUS, int decimalPoint = ApplicationConstant.DEFAULT_ROUNDING)
         {
             if (invoice == null || invoice.LineItems == null || invoice.LineItems.Count == 0 || invoice.TotalTax == 0) return;
 
@@ -105,7 +105,7 @@ namespace DocumentExtraction.Processing
             }
 
             // Adjusting total tax according to Frieght of the invoice
-            double totalTaxAfterFreight = invoice.TotalTax;
+            decimal totalTaxAfterFreight = invoice.TotalTax;
             if (invoice.TaxExclusiveFreight != 0)
             {
                 if (invoice.TaxExclusiveFreight == invoice.TaxInclusiveFreight)
@@ -149,14 +149,14 @@ namespace DocumentExtraction.Processing
         }
         // GetDiscountAmount / GetDiscountPercentage moved to BaseLogicClass (country-aware tax multiply).
 
-        public static void CalculateFreight(Invoice invoice, double actualTotalAmount
-            , double taxPercentage = ApplicationConstant.DEFAULT_TAX_RATE.AUS_PERCENTAGE
+        public static void CalculateFreight(Invoice invoice, decimal actualTotalAmount
+            , decimal taxPercentage = ApplicationConstant.DEFAULT_TAX_RATE.AUS_PERCENTAGE
             , int decimalPoint = ApplicationConstant.DEFAULT_ROUNDING
-            , double diffThreshold = 1.0)
+            , decimal diffThreshold = 1.0m)
         {
             if (invoice == null || invoice.LineItems == null || invoice.LineItems.Count == 0 || invoice.Freight == 0) return;
 
-            double negativeDiffThreshold = diffThreshold * -1;
+            decimal negativeDiffThreshold = diffThreshold * -1;
 
             if (Math.Abs(actualTotalAmount) > Math.Abs(invoice.TotalAmount))
             {
@@ -218,30 +218,29 @@ namespace DocumentExtraction.Processing
         public static bool IsKnownCountry(string? countryCode) =>
             countryCode != null && ApplicationConstant.COUNTRY_CULTURE_INFOS.ContainsKey(countryCode);
 
-        public static double GetCountryTaxRate(string countryCode, out double? additionalTaxRate)
+        public static decimal GetCountryTaxRate(string countryCode, out decimal? additionalTaxRate)
         {
             additionalTaxRate = null;
             CultureInfo culture = ApplicationConstant.COUNTRY_CULTURE_INFOS.GetValueOrDefault(countryCode, CultureInfo.InvariantCulture);
             if (culture == CultureInfo.InvariantCulture) throw new InvalidCastException($"Cannot find correct Culture info for found country code {countryCode}");
-            double taxRate = ApplicationConstant.DEFAULT_COUNTRY_TAX_RATE.GetValueOrDefault(culture, ApplicationConstant.DEFAULT_TAX_RATE.AUS);
+            decimal taxRate = ApplicationConstant.DEFAULT_COUNTRY_TAX_RATE.GetValueOrDefault(culture, ApplicationConstant.DEFAULT_TAX_RATE.AUS);
             additionalTaxRate = ApplicationConstant.SPECIAL_COUNTRY_TAX_RATE.GetValueOrDefault(culture, null);
             return taxRate;
         }
-        private static List<LineItem>? SumRecursive(List<LineItem> LineItems, double target, List<LineItem> partial)
+        private static List<LineItem>? SumRecursive(List<LineItem> LineItems, decimal target, List<LineItem> partial)
         {
-            double s = 0;
+            decimal s = 0;
             foreach (var x in partial)
             {
                 s += x.Tax;
             }
-            var diffPercent = Math.Abs(Math.Round(s, 2, MidpointRounding.AwayFromZero) - target) / ((s + target) / 2) * 100;
-
             if (Math.Round(s, 2, MidpointRounding.AwayFromZero) == target)
             {
                 return partial;
             }
 
-            if (diffPercent <= 1)
+            decimal average = (s + target) / 2;
+            if (average != 0 && Math.Abs(Math.Round(s, 2, MidpointRounding.AwayFromZero) - target) / average * 100 <= 1)
             {
                 return partial;
             }

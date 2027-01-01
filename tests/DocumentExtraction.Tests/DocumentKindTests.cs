@@ -61,9 +61,9 @@ namespace DocumentExtraction.Tests
                 Assert.That(run.Invoice!.DocType.ToString(), Is.EqualTo("CreditNote"));
                 Assert.That(run.SelectedCoreLogic, Is.EqualTo("TaxExclusive"));
                 Assert.That(run.Invoice.LineItems.Select(l => l.Quantity), Is.EqualTo(new[] { 10.0, 2.0 }));
-                Assert.That(run.Invoice.TotalTax, Is.EqualTo(15).Within(0.005));
-                Assert.That(run.Invoice.TotalAmount, Is.EqualTo(165).Within(0.005));
-                Assert.That(run.Invoice.RoundingAmount, Is.EqualTo(0).Within(0.005));
+                Assert.That(run.Invoice.TotalTax, Is.EqualTo(15m).Within(0.005m));
+                Assert.That(run.Invoice.TotalAmount, Is.EqualTo(165m).Within(0.005m));
+                Assert.That(run.Invoice.RoundingAmount, Is.EqualTo(0m).Within(0.005m));
                 Assert.That(run.Invoice.Confidence, Is.EqualTo(1).Within(0.005));
             });
         }

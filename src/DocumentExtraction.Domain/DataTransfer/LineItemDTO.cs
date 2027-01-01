@@ -12,18 +12,18 @@ namespace DocumentExtraction.Domain.DataTransfer
     public class LineItemDTO : LineItemDb
     {
         [JsonIgnore]
-        public new SectionDetail<double> SectionQuantity { get; set; } = new SectionDetail<double>();
+        public new SectionDetail<decimal> SectionQuantity { get; set; } = new SectionDetail<decimal>();
         [JsonIgnore]
-        public new SectionDetail<double> SectionDiscount { get; set; } = new SectionDetail<double>();
+        public new SectionDetail<decimal> SectionDiscount { get; set; } = new SectionDetail<decimal>();
         [JsonIgnore]
-        public new SectionDetail<double> SectionAdditionalFee { get; set; } = new SectionDetail<double>();
+        public new SectionDetail<decimal> SectionAdditionalFee { get; set; } = new SectionDetail<decimal>();
 
         /// <summary>true taxed, false GST-free, null unknown (2026-10-17; stored with the line-item migration, plan T6).</summary>
         public bool? HasTax { get; set; }
         /// <summary>true special tax (WET), false none, null unknown (migration 1.51).</summary>
         public bool? HasSpecialTax { get; set; }
         /// <summary>The special-tax (WET) amount printed on the line, when extraction read one.</summary>
-        public double? SpecialTaxAmount { get; set; }
+        public decimal? SpecialTaxAmount { get; set; }
 
         public LineItemDTO() { }
 

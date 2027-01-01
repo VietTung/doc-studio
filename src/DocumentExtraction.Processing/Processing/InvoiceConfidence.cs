@@ -24,16 +24,16 @@ namespace DocumentExtraction.Processing
 
         public static ConfidenceBreakdown Explain(Invoice invoice)
         {
-            double printedTax = invoice.Printed?.TotalTax ?? invoice.TotalTax;
+            double printedTax = (double)(invoice.Printed?.TotalTax ?? invoice.TotalTax);
             // With no lines nothing was calculated: TotalTax is still the printed one.
-            double calculatedTax = invoice.LineItems.Count == 0 ? 0 : invoice.TotalTax;
+            double calculatedTax = invoice.LineItems.Count == 0 ? 0 : (double)invoice.TotalTax;
             if (invoice.DocType == DocumentType.Type.CreditNote)
             {
                 // A credit note printed in negatives is restated in positives; only the amounts are compared.
                 printedTax = Math.Abs(printedTax);
                 calculatedTax = Math.Abs(calculatedTax);
             }
-            return Explain(invoice.LineItems.Count(x => x.IsAccurate), invoice.LineItems.Count, printedTax, calculatedTax, invoice.RoundingAmount);
+            return Explain(invoice.LineItems.Count(x => x.IsAccurate), invoice.LineItems.Count, printedTax, calculatedTax, (double)invoice.RoundingAmount);
         }
 
         public static ConfidenceBreakdown Explain(int accurateLines, int lines, double printedTax, double calculatedTax, double rounding)

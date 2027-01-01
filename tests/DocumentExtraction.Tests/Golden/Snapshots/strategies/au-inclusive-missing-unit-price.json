@@ -150,9 +150,9 @@
         {
           "code": "B",
           "quantity": 2,
-          "unitExclusive": 24.999,
+          "unitExclusive": 25,
           "unitInclusive": 27.5,
-          "totalExclusive": 49.99,
+          "totalExclusive": 50,
           "totalInclusive": 55,
           "discount": 0,
           "tax": 5,

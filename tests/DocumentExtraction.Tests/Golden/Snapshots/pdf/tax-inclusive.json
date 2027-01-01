@@ -27,9 +27,9 @@
     {
       "code": "SMP-B2",
       "quantity": 2,
-      "unitExclusive": 49.999,
+      "unitExclusive": 50,
       "unitInclusive": 55,
-      "totalExclusive": 99.999,
+      "totalExclusive": 100,
       "totalInclusive": 110,
       "discount": 0,
       "tax": 10,
@@ -38,9 +38,9 @@
     {
       "code": "SMP-B3",
       "quantity": 4,
-      "unitExclusive": 14.999,
+      "unitExclusive": 15,
       "unitInclusive": 16.5,
-      "totalExclusive": 59.999,
+      "totalExclusive": 60,
       "totalInclusive": 66,
       "discount": 0,
       "tax": 6,

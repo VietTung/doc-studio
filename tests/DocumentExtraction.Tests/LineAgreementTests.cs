@@ -7,7 +7,7 @@ namespace DocumentExtraction.Tests
     [TestFixture]
     public sealed class LineAgreementTests
     {
-        private const double Wet = 1.29;
+        private const decimal Wet = 1.29m;
 
         [TestCase(10, 10, 100, 10, 10, true, TestName = "Printed without tax")]
         [TestCase(10, 11, 110, 10, 10, true, TestName = "Printed with tax")]
@@ -21,7 +21,7 @@ namespace DocumentExtraction.Tests
         [TestCase(50, 3.33, 166.67, 50, 3.333, true, TestName = "Price printed to the cent")]
         [TestCase(50, 3.33, 166.67, 50, 3.33, false, TestName = "Line total 17 cents off the printed one")]
         public void OneLine(double printedQuantity, double printedPrice, double? printedTotal, double quantity, double price, bool agrees) =>
-            Assert.That(Marks(Line(quantity, price, new PrintedLine(printedQuantity, printedPrice, printedTotal, false))), Is.EqualTo(new[] { agrees }));
+            Assert.That(Marks(Line((decimal)quantity, (decimal)price, new PrintedLine((decimal)printedQuantity, (decimal)printedPrice, (decimal?)printedTotal, false))), Is.EqualTo(new[] { agrees }));
 
         /// <summary>The engine explains a low total by a discount; only a discount on the page is one.</summary>
         [TestCase(true)]
@@ -36,7 +36,7 @@ namespace DocumentExtraction.Tests
         [Test]
         public void SpecialTaxMayBeAddedBelow()
         {
-            var line = Line(10, 12.9, new PrintedLine(10, 10, 100, false));
+            var line = Line(10, 12.9m, new PrintedLine(10, 10, 100, false));
             line.HasSpecialTax = true;
             Assert.That(Marks(line), Is.EqualTo(new[] { true }));
         }
@@ -51,13 +51,13 @@ namespace DocumentExtraction.Tests
         [Test]
         public void AnAddedLineContradictsNothing() => Assert.That(Marks(Line(1, -10, null)), Is.EqualTo(new[] { true }));
 
-        private static LineItem Line(double quantity, double price, PrintedLine? printed) => new()
+        private static LineItem Line(decimal quantity, decimal price, PrintedLine? printed) => new()
         {
             Quantity = quantity,
             UnitPriceTaxExclusive = price,
-            UnitPriceTaxInclusive = price * 1.1,
+            UnitPriceTaxInclusive = price * 1.1m,
             LineTotalTaxExclusive = quantity * price,
-            LineTotalTaxInclusive = quantity * price * 1.1,
+            LineTotalTaxInclusive = quantity * price * 1.1m,
             Printed = printed,
         };
 

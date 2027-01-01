@@ -13,40 +13,40 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
             /// Australia
             /// </summary>
             public const int AUS = 10;
-            public const double AUS_PERCENTAGE = 0.1;
-            public const double GST_MULTIPLY = 1.1;
+            public const decimal AUS_PERCENTAGE = 0.1m;
+            public const decimal GST_MULTIPLY = 1.1m;
             public const int WET = 29;
-            public const double WET_MULTIPLY = 1.29;
-            public const double WET_PERCENTAGE = 0.29;
-            public const double WET_PLUS_GST = 41.9;
+            public const decimal WET_MULTIPLY = 1.29m;
+            public const decimal WET_PERCENTAGE = 0.29m;
+            public const decimal WET_PLUS_GST = 41.9m;
             /// <summary>
             /// New Zealand
             /// </summary>
             public const int NZL = 15;
-            public const double NZL_PERCENTAGE = 0.15;
+            public const decimal NZL_PERCENTAGE = 0.15m;
 
             /// <summary>
             /// Germany
             /// </summary>
-            public const double DEU = 19;           //Standard rate
-            public const double DEU_SPECIAL = 7;    //Reduced rate based on customer and product type
+            public const decimal DEU = 19;           //Standard rate
+            public const decimal DEU_SPECIAL = 7;    //Reduced rate based on customer and product type
 
             /// <summary>
             /// Vietnam
             /// </summary>
-            public const double VNM = 10;           // 10% VAT
-            public const double VNM_SPECIAL = 5;    // 5% VAT  
+            public const decimal VNM = 10;           // 10% VAT
+            public const decimal VNM_SPECIAL = 5;    // 5% VAT  
 
 
             /// <summary>
             /// Norway
             /// </summary>
             public const int NORWAY_FOOD_RATE = 15;
-            public const double NORWAY_FOOD_RATE_MULTIPLY = 1.15;
-            public const double NORWAY_FOOD_RATE_PERCENTAGE = 0.15;
+            public const decimal NORWAY_FOOD_RATE_MULTIPLY = 1.15m;
+            public const decimal NORWAY_FOOD_RATE_PERCENTAGE = 0.15m;
             public const int NORWAY_NORMAL_RATE = 25;
-            public const double NORWAY_NORMAL_RATE_MULTIPLY = 1.25;
-            public const double NORWAY_NORMAL_RATE_PERCENTAGE = 0.25;
+            public const decimal NORWAY_NORMAL_RATE_MULTIPLY = 1.25m;
+            public const decimal NORWAY_NORMAL_RATE_PERCENTAGE = 0.25m;
 
             /// <summary>
             /// Japan
@@ -93,7 +93,7 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
             { COUNTRY_CODES.JAPAN, CultureInfo.GetCultureInfo(COUNTRY_CULTURE_INFO_CODES.JAPAN) }
         };
 
-        public static readonly Dictionary<CultureInfo, double> DEFAULT_COUNTRY_TAX_RATE = new Dictionary<CultureInfo, double>() {
+        public static readonly Dictionary<CultureInfo, decimal> DEFAULT_COUNTRY_TAX_RATE = new Dictionary<CultureInfo, decimal>() {
             { CultureInfo.GetCultureInfo(COUNTRY_CULTURE_INFO_CODES.AUSTRALIA), DEFAULT_TAX_RATE.AUS },
             { CultureInfo.GetCultureInfo(COUNTRY_CULTURE_INFO_CODES.NEWZEALAND), DEFAULT_TAX_RATE.NZL },
             { CultureInfo.GetCultureInfo(COUNTRY_CULTURE_INFO_CODES.GERMANY), DEFAULT_TAX_RATE.DEU },
@@ -102,7 +102,7 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
             { CultureInfo.GetCultureInfo(COUNTRY_CULTURE_INFO_CODES.JAPAN), DEFAULT_TAX_RATE.JP }
         };
 
-        public static readonly Dictionary<CultureInfo, double?> SPECIAL_COUNTRY_TAX_RATE = new Dictionary<CultureInfo, double?>() {
+        public static readonly Dictionary<CultureInfo, decimal?> SPECIAL_COUNTRY_TAX_RATE = new Dictionary<CultureInfo, decimal?>() {
             { CultureInfo.GetCultureInfo(COUNTRY_CULTURE_INFO_CODES.AUSTRALIA), DEFAULT_TAX_RATE.WET },
             { CultureInfo.GetCultureInfo(COUNTRY_CULTURE_INFO_CODES.NEWZEALAND), null },
             { CultureInfo.GetCultureInfo(COUNTRY_CULTURE_INFO_CODES.GERMANY), DEFAULT_TAX_RATE.DEU_SPECIAL },
@@ -607,7 +607,7 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
             { ADDITIONAL_PARAMETER.UNIT_AS_QTY, DATATYPE.STRING },
             { ADDITIONAL_PARAMETER.UNIT_SIZE_DEFAULT, DATATYPE.DOUBLE },
             { ADDITIONAL_PARAMETER.OPERATION, DATATYPE.STRING },
-            { ADDITIONAL_PARAMETER.FREIGHT_TAX_TYPE, DATATYPE.BYTE },
+            { ADDITIONAL_PARAMETER.FREIGHT_TAX_TYPE, DATATYPE.TAX_TYPE },
             { ADDITIONAL_PARAMETER.REGEXREPLACE, DATATYPE.DICT_LIST },
             { ADDITIONAL_PARAMETER.SECTION, DATATYPE.STRING },
             { ADDITIONAL_PARAMETER.SUPPLIER_ABN, DATATYPE.STRING },
@@ -621,7 +621,7 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
             { ADDITIONAL_PARAMETER.LINE_ITEM_INDICATOR, DATATYPE.STRING },
             { ADDITIONAL_PARAMETER.IS_CASE_BOTTLE, DATATYPE.BOOL },
             { ADDITIONAL_PARAMETER.CASE_BOTTLE_SEPARATOR, DATATYPE.STRING },
-            { ADDITIONAL_PARAMETER.DEFAULT_QUANTITY, DATATYPE.INT },
+            { ADDITIONAL_PARAMETER.DEFAULT_QUANTITY, DATATYPE.DECIMAL },
             { ADDITIONAL_PARAMETER.PRICE_DECIMAL_POINT, DATATYPE.INT },
             { ADDITIONAL_PARAMETER.IS_DISCOUNT_IN_UNIT_PRICE, DATATYPE.BOOL },
             { ADDITIONAL_PARAMETER.APPLY_TAX_TO_ADDITIONAL_FEES, DATATYPE.BOOL },
@@ -629,12 +629,12 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
             { ADDITIONAL_PARAMETER.IS_DISCOUNT_INCLUDE_ADDITIONAL_FEE, DATATYPE.BOOL },
             { ADDITIONAL_PARAMETER.APPLY_TAX_TO_ALL_ITEMS, DATATYPE.BOOL },
             { ADDITIONAL_PARAMETER.APPLY_SPECIAL_TAX_TO_ALL_ITEMS, DATATYPE.BOOL },
-            { ADDITIONAL_PARAMETER.APPLY_DISCOUNT_TO_ALL_ITEMS, DATATYPE.BOOL },
+            { ADDITIONAL_PARAMETER.APPLY_DISCOUNT_TO_ALL_ITEMS, DATATYPE.DECIMAL },
             { ADDITIONAL_PARAMETER.TAX_INDICATOR, DATATYPE.STRING },
             { ADDITIONAL_PARAMETER.SPECIAL_TAX_INDICATOR, DATATYPE.STRING },
             { ADDITIONAL_PARAMETER.DISCOUNT_INDICATOR, DATATYPE.DICT },
             { ADDITIONAL_PARAMETER.DEFAULT_DISCOUNT_ALL_ITEMS, DATATYPE.INT },
-            { ADDITIONAL_PARAMETER.DEFAULT_DISCOUNT_PER_ITEM, DATATYPE.INT },
+            { ADDITIONAL_PARAMETER.DEFAULT_DISCOUNT_PER_ITEM, DATATYPE.DECIMAL },
             { ADDITIONAL_PARAMETER.DISCOUNT_SYMBOL, DATATYPE.STRING },
             { ADDITIONAL_PARAMETER.FREIGHT_AS_LINE_ITEM, DATATYPE.DICT },
             { ADDITIONAL_PARAMETER.ADDITIONAL_FEE_AS_LINE_ITEM, DATATYPE.DICT },
@@ -691,9 +691,10 @@ namespace DocumentExtraction.Domain.Shared.Utilities.Library
                 DATATYPE.CHAR => Convert.ToChar(value),
                 DATATYPE.DATETIME => Convert.ToDateTime(value),
                 DATATYPE.GUID => Guid.Parse(value),
-                DATATYPE.STRING or DATATYPE.OBJECT => value,
+                // A tax type is a name or a number ("NoTax", "1"); HandleAdditionalParamTaxType reads either.
+                DATATYPE.STRING or DATATYPE.OBJECT or DATATYPE.TAX_TYPE => value,
                 DATATYPE.DICT => ValueParser.JsonToDictionary(value, false, false),
-                // DICT_LIST / TAX_TYPE are parsed by their own custom processors, not here.
+                // DICT_LIST is parsed by its own custom processors, not here.
                 _ => throw new ArgumentException($"Unsupported data type '{dataType}' for parameter: {parameter}")
             };
         }

@@ -13,7 +13,7 @@ namespace DocumentExtraction.Processing.Pipeline
     {
         // Each line's own rounding may move a total by a cent or two; that must not favour a strategy that derives a
         // figure, since a derived figure always fits.
-        private const double TolerancePerLine = 0.02;
+        private const decimal TolerancePerLine = 0.02m;
 
         /// <summary>Nothing that runs later can agree better.</summary>
         public bool IsPerfect => this == default;
@@ -21,17 +21,17 @@ namespace DocumentExtraction.Processing.Pipeline
         public static PrintedAgreement Of(Invoice result, string strategy)
         {
             var printed = result.Printed ?? PrintedTotals.From(result);
-            double tolerance = TolerancePerLine * (result.LineItems.Count + 1);
+            decimal tolerance = TolerancePerLine * (result.LineItems.Count + 1);
             // Amounts only: a negative credit note is restated in positives.
-            bool Near(double a, double b) => Math.Abs(Math.Abs(a) - Math.Abs(b)) <= tolerance + 1e-9;
+            bool Near(decimal a, decimal b) => Math.Abs(Math.Abs(a) - Math.Abs(b)) <= tolerance + 1e-9m;
 
-            int misses = Math.Abs(result.RoundingAmount) > tolerance + 1e-9 ? 1 : 0;
+            int misses = Math.Abs(result.RoundingAmount) > tolerance + 1e-9m ? 1 : 0;
             // 0 is "not read" as often as "none": it says nothing about which strategy is right.
             if (printed.TotalTax != 0 && !Near(printed.TotalTax, result.TotalTax)) misses++;
             if (printed.SubTotal != 0)
             {
                 // Printed before or after tax, before or after discount.
-                double net = Math.Abs(result.SubTotal ?? 0), tax = Math.Abs(result.TotalTax), discount = Math.Abs(result.TotalDiscount);
+                decimal net = Math.Abs(result.SubTotal ?? 0), tax = Math.Abs(result.TotalTax), discount = Math.Abs(result.TotalDiscount);
                 if (!new[] { net, net + tax, net + discount, net + discount + tax }.Any(s => Near(printed.SubTotal, s))) misses++;
             }
 

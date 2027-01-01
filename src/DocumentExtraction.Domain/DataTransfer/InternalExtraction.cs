@@ -177,11 +177,11 @@ namespace DocumentExtraction.Domain.DataTransfer
                 InvoiceNumber = InvoiceNumber,
                 ReferenceNumber = ReferenceNumber,
                 OrderReferenceNumber = OrderReferenceNumber,
-                TotalAmount = TotalAmount,
-                TotalDiscount = TotalDiscount,
-                TotalTax = TotalTax,
-                SubTotal = SubTotal,
-                Freight = FreightTaxExclusive,
+                TotalAmount = Money.FromDouble(TotalAmount),
+                TotalDiscount = Money.FromDouble(TotalDiscount),
+                TotalTax = Money.FromDouble(TotalTax),
+                SubTotal = Money.FromDouble(SubTotal),
+                Freight = Money.FromDouble(FreightTaxExclusive),
                 DecimalPoint = DecimalPoint ?? 2,
                 DecimalPointQuantity = DecimalPointQuantity ?? 3,
                 DecimalPointUnitPrice = DecimalPointUnitPrice ?? 3,
@@ -191,7 +191,7 @@ namespace DocumentExtraction.Domain.DataTransfer
                 IsTaxInclusive = IsTaxInclusive,
                 IsLineItemUnitPriceSpecialTaxInclusive = !asRead && SpecialTaxMode == SpecialTaxHandover.Both ? IsLineItemUnitPriceSpecialTaxInclusive : null,
             };
-            invoice.FreightTaxType = invoice.GetTaxType(FreightTaxExclusive, FreightTaxInclusive);
+            invoice.FreightTaxType = invoice.GetTaxType(Money.FromDouble(FreightTaxExclusive), Money.FromDouble(FreightTaxInclusive));
             if (!string.IsNullOrWhiteSpace(SupplierABN)) invoice.Abns.Add(SupplierABN);
             // Written as "CREDIT_NOTE" by our extraction, "CreditNote" or "Credit note" elsewhere.
             invoice.DocType = new string((DocType ?? string.Empty).Where(char.IsLetter).ToArray()).ToUpperInvariant() switch
@@ -226,6 +226,11 @@ namespace DocumentExtraction.Domain.DataTransfer
         /// </summary>
         public bool DiscountIsPercentage { get; set; } = true;
         /// <summary>
+        /// True when the discount has no sign and the line no quantity or price to try both readings with: it is taken for a
+        /// percentage, and the line is not trusted (either reading balances, each with its own quantity or price).
+        /// </summary>
+        public bool DiscountKindUnknown { get; set; }
+        /// <summary>
         /// True when the printed line total shows the discount already taken off the unit price (quantity × price = line
         /// total): the discount is informational and processing doesn't apply it again (a "Landed Unit Cost" column, for example).
         /// </summary>
@@ -241,23 +246,53 @@ namespace DocumentExtraction.Domain.DataTransfer
         /// less the percentage means a percentage; ≈ the price less the number means an amount. Without a printed total (or
         /// when it fits none): a "%" in the cell or header says percentage, a currency sign says amount, otherwise
         /// percentage (the engine's own contract: it reads the column as <c>DiscountPercentage</c>).
+        /// A number under 1 without a sign may be a fraction (0.05 for 5%): the line total decides, and without a "%"
+        /// anywhere it is one unless the line total fits 0.05%.
         /// </summary>
-        public void ReadDiscountKind()
+        public void ReadDiscountKind(double taxRate = 0.10)
         {
-            DiscountInPrice = false;
+            DiscountInPrice = DiscountKindUnknown = false;
             string text = DiscountText ?? string.Empty, header = DiscountKeyword ?? string.Empty;
+            bool bare = Discount > 0 && Discount < 1 && !text.Contains('%') && !text.Contains('$'), asPercent = false;
             if (Discount != 0 && Quantity > 0 && UnitPriceTaxExclusive > 0 && PrintedAmount(LineTotalText) is double printed)
             {
                 double price = Quantity * UnitPriceTaxExclusive;
                 bool Near(double actual, double expected) => Math.Abs(actual - expected) <= Math.Max(0.05, 0.005 * Math.Abs(expected));
                 bool inPrice = Near(printed, price), percent = Near(printed, price * (1 - Discount / 100)), amount = Near(printed, price - Discount);
+                // The nearest reading, not any within the tolerance: that is as wide as a small discount.
+                double Off(double expected) => Math.Abs(printed - expected);
+                double fraction = price * (1 - Discount), asPrinted = Math.Min(Off(price), Math.Min(Off(price * (1 - Discount / 100)), Off(price - Discount)));
+                if (bare && Near(printed, fraction) && Off(fraction) < asPrinted) { ReadAsFraction(); return; }
                 if (inPrice && !percent && !amount) { DiscountInPrice = true; return; }
                 if (percent && !amount) { DiscountIsPercentage = true; return; }
-                if (amount && !percent) { DiscountIsPercentage = false; return; }
+                if (amount && !percent) { ReadAsAmount(taxRate); return; }
+                asPercent = percent;
             }
             if (text.Contains('%') || header.Contains('%')) DiscountIsPercentage = true;
-            else if (text.Contains('$')) DiscountIsPercentage = false;
-            else DiscountIsPercentage = true;
+            else if (text.Contains('$')) ReadAsAmount(taxRate);
+            else
+            {
+                DiscountIsPercentage = true;
+                DiscountKindUnknown = Discount != 0 && (Quantity == 0 || UnitPriceTaxExclusive == 0);
+                if (bare && !asPercent) ReadAsFraction();
+            }
+        }
+
+        // 4.00 is $4. A line total the engine worked out with 4%, without or with tax, is worked out again; a printed one stays.
+        private void ReadAsAmount(double taxRate)
+        {
+            double price = Quantity * UnitPriceTaxExclusive, byPercentage = price * (1 - Discount / 100);
+            if (price > 0 && (Math.Abs(LineTotal - byPercentage) <= 0.01 || Math.Abs(LineTotal - byPercentage * (1 + taxRate)) <= 0.01)) LineTotal = price - Discount;
+            DiscountIsPercentage = false;
+        }
+
+        // 0.05 is 5%. A line total the engine worked out with 0.05% is worked out again; a printed one stays.
+        private void ReadAsFraction()
+        {
+            double price = Quantity * UnitPriceTaxExclusive;
+            if (price > 0 && Math.Abs(LineTotal - price * (1 - Discount / 100)) <= 0.01) LineTotal = price * (1 - Discount);
+            Discount *= 100;
+            DiscountIsPercentage = true;
         }
         public double LineTotal { get; set; }
         public double LineTotalTaxExclusive { get; set; }
@@ -376,7 +411,7 @@ namespace DocumentExtraction.Domain.DataTransfer
             }
             HasTax = reading.HasTax;
             HasSpecialTax = reading.HasSpecialTax;
-            SpecialTaxAmount = reading.SpecialTaxAmount;
+            SpecialTaxAmount = (double?)reading.SpecialTaxAmount;
         }
 
         // A WET keyword as a whole word: a customer name that contains the letters "WET" (read as a column header by
@@ -401,29 +436,30 @@ namespace DocumentExtraction.Domain.DataTransfer
             // path (LineItem.IsLineItemDiscountInPercentage: a "%" in either); a percentage without one gets it added.
             // A discount already in the price is not applied again (it stays in the extraction blob).
             SectionDiscount = DiscountInPrice
-                ? new SectionDetail<double>(string.Empty, string.Empty, 0)
-                : new SectionDetail<double>(DiscountCellForProcessing(), DiscountKeyword ?? string.Empty, Discount),
-            UnitPriceTaxExclusive = UnitPriceTaxExclusive,
-            UnitPriceTaxInclusive = UnitPriceTaxInclusive,
-            UnitPrice = UnitPriceTaxExclusive,
+                ? new SectionDetail<decimal>(string.Empty, string.Empty, 0)
+                : new SectionDetail<decimal>(DiscountCellForProcessing(), DiscountKeyword ?? string.Empty, Money.FromDouble(Discount)),
+            UnitPriceTaxExclusive = Money.FromDouble(UnitPriceTaxExclusive),
+            UnitPriceTaxInclusive = Money.FromDouble(UnitPriceTaxInclusive),
+            UnitPrice = Money.FromDouble(UnitPriceTaxExclusive),
             UnitOfMeasure = UnitOfMeasure,
             HasTax = HasTax,
             // Not handed over: processing doesn't get WET for this line; a flag extraction read stays unknown (null) rather
             // than a "no WET" the page never said.
             HasSpecialTax = withSpecialTax ? HasSpecialTax : HasSpecialTax == false ? false : (bool?)null,
             // What the mappers store in SpecialTax: the amount, or 1.0 for a line flagged without one.
-            SpecialTax = withSpecialTax ? SpecialTaxAmount ?? (HasSpecialTax == true ? 1.0 : 0.0) : 0.0,
-            SpecialTaxAmount = SpecialTaxAmount,
-            LineTotal = LineTotal,
-            Tax = Tax,
-            AdditionalFees = AdditionalFees,
-            Quantity = Quantity,
+            SpecialTax = withSpecialTax ? Money.FromDouble(SpecialTaxAmount) ?? (HasSpecialTax == true ? 1m : 0m) : 0m,
+            SpecialTaxAmount = Money.FromDouble(SpecialTaxAmount),
+            LineTotal = Money.FromDouble(LineTotal),
+            Tax = Money.FromDouble(Tax),
+            AdditionalFees = Money.FromDouble(AdditionalFees),
+            Quantity = Money.FromDouble(Quantity),
             Description = Description,
             ProductCode = ProductCode,
-            LineTotalTaxExclusive = LineTotalTaxExclusive,
-            LineTotalTaxInclusive = LineTotalTaxInclusive,
+            LineTotalTaxExclusive = Money.FromDouble(LineTotalTaxExclusive),
+            LineTotalTaxInclusive = Money.FromDouble(LineTotalTaxInclusive),
             Indicators = Indicators(),
-            Printed = new PrintedLine(Quantity, UnitPriceTaxExclusive != 0 ? UnitPriceTaxExclusive : UnitPriceTaxInclusive, PrintedLineTotal, !string.IsNullOrWhiteSpace(DiscountText)),
+            Printed = new PrintedLine(Money.Printed(Quantity) ?? 0, Money.Printed(UnitPriceTaxExclusive != 0 ? UnitPriceTaxExclusive : UnitPriceTaxInclusive) ?? 0,
+                Money.Printed(PrintedLineTotal), !string.IsNullOrWhiteSpace(DiscountText), DiscountKindUnknown),
         };
 
         /// <summary>

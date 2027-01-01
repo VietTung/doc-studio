@@ -27,7 +27,7 @@ namespace DocumentExtraction.Processing.Core
             InitializeDefaults(data, logBuilder, additionalParam, _logger);
 
             var lineItems = data.LineItems;
-            double lineItemsDiscount = 0;
+            decimal lineItemsDiscount = 0;
             foreach (var item in lineItems)
             {
                 string lineItemIndicator = string.Format("{0} {1}", item.ProductCode, item.Description).Trim();
@@ -50,8 +50,8 @@ namespace DocumentExtraction.Processing.Core
                 {
                     //Get discount as both percentage and amount
                     //Amount is added to the invoice discount, percentage drives the line-item recalculation
-                    double discount = GetDiscountAmount(data, item);
-                    double discountPercentage = GetDiscountPercentage(data, item);
+                    decimal discount = GetDiscountAmount(data, item);
+                    decimal discountPercentage = GetDiscountPercentage(data, item);
                     //Tax indicator
                     bool hasTax = lineItemHasTax(item, out Exception? ex, out bool mismatch);
                     if (ex != null)
@@ -86,10 +86,10 @@ namespace DocumentExtraction.Processing.Core
 
                     item.Tax = hasTax ? (item.LineTotalTaxInclusive - item.LineTotalTaxExclusive) * (1 - discountPercentage / 100) : 0;
 
-                    if (!IsLineItemAccurate(item, out double variance))
+                    if (!IsLineItemAccurate(item, out decimal variance))
                     {
                         _logger.Warn($"Line item {lineItemIndicator} might not be accurate");
-                        logBuilder.AppendWarning($"Line item {lineItemIndicator} might not be accurate - variance {variance}");
+                        logBuilder.AppendWarning($"Line item {lineItemIndicator} might not be accurate - variance {variance:0.####}");
                     }
                     lineItemsDiscount += item.DiscountAmount;
                 }

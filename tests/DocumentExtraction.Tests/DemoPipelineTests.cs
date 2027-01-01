@@ -43,8 +43,11 @@ namespace DocumentExtraction.Tests
             Assert.That(logics, Does.Contain("TaxExclusive"));
             Assert.That(logics, Does.Contain("TaxInclusive"));
 
-            var parameters = await _client.GetFromJsonAsync<List<DemoParameterDescriptor>>("/api/demo/core-logics/TaxExclusive/parameters", JsonOpts);
-            Assert.That(parameters, Is.Not.Null.And.Not.Empty);
+            foreach (string logic in logics!)
+            {
+                var parameters = await _client.GetFromJsonAsync<List<DemoParameterDescriptor>>($"/api/demo/core-logics/{logic}/parameters", JsonOpts);
+                Assert.That(parameters, Is.Not.Null.And.Not.Empty, logic);
+            }
         }
 
         [Test]
@@ -110,7 +113,7 @@ namespace DocumentExtraction.Tests
             var run = processed!.Invoices[0].Runs[0];
             Assert.That(run.Attempts, Has.Count.EqualTo(6));
             Assert.That(run.SelectedCoreLogic, Is.EqualTo("TaxExclusive"));
-            Assert.That(Math.Abs(run.Invoice!.RoundingAmount), Is.LessThanOrEqualTo(0.05));
+            Assert.That(Math.Abs(run.Invoice!.RoundingAmount), Is.LessThanOrEqualTo(0.05m));
             var winner = run.Attempts.Single(a => a.Selected);
             Assert.That(winner.ConfidenceBreakdown, Is.Not.Null);
             Assert.That(winner.Confidence, Is.GreaterThanOrEqualTo(0.95));
@@ -148,10 +151,10 @@ namespace DocumentExtraction.Tests
             var run = processed!.Invoices[0].Runs[0];
             Assert.That(run.Invoice, Is.Not.Null);
             Assert.That(run.Attempts, Has.Count.EqualTo(6));
-            Assert.That(Math.Abs(run.Invoice!.RoundingAmount), Is.LessThanOrEqualTo(0.05));
-            Assert.That(run.Invoice.TotalAmount, Is.EqualTo(297.00).Within(0.05));
-            Assert.That(run.Invoice.TotalTax, Is.EqualTo(27.00).Within(0.05));
-            Assert.That(run.Invoice.SubTotal, Is.EqualTo(270.00).Within(0.05));
+            Assert.That(Math.Abs(run.Invoice!.RoundingAmount), Is.LessThanOrEqualTo(0.05m));
+            Assert.That(run.Invoice.TotalAmount, Is.EqualTo(297.00m).Within(0.05m));
+            Assert.That(run.Invoice.TotalTax, Is.EqualTo(27.00m).Within(0.05m));
+            Assert.That(run.Invoice.SubTotal, Is.EqualTo(270.00m).Within(0.05m));
             Assert.That(run.Attempts.Single(a => a.Selected).Confidence, Is.GreaterThanOrEqualTo(0.95));
         }
 
@@ -185,7 +188,7 @@ namespace DocumentExtraction.Tests
             var processed = await procRes.Content.ReadFromJsonAsync<DemoProcessResponse>(JsonOpts);
             var run = processed!.Invoices[0].Runs[0];
             Assert.That(run.Invoice, Is.Not.Null);
-            Assert.That(Math.Abs(run.Invoice!.RoundingAmount), Is.LessThanOrEqualTo(0.05));
+            Assert.That(Math.Abs(run.Invoice!.RoundingAmount), Is.LessThanOrEqualTo(0.05m));
         }
 
         [Test]

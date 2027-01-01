@@ -51,7 +51,7 @@ namespace DocumentExtraction.Processing.Core
 
             //data.TotalDiscount = 0;
             //data.TotalTax = 0;
-            double lineItemsDiscount = 0;
+            decimal lineItemsDiscount = 0;
             foreach (var item in lineItems)
             {
                 string lineItemIndicator = string.Format("{0} {1}", item.ProductCode, item.Description).Trim();
@@ -73,8 +73,8 @@ namespace DocumentExtraction.Processing.Core
                 {
                     //Get discount as both percentage and amount
                     //Amount will be to be added in total discount, while discount percentage is for line item recalculation
-                    double discount = GetDiscountAmount(data, item);
-                    double discountPercentage = GetDiscountPercentage(data, item);
+                    decimal discount = GetDiscountAmount(data, item);
+                    decimal discountPercentage = GetDiscountPercentage(data, item);
                     //May need further consideration to cross-check line-item tax indicator
                     bool hasTax = lineItemHasTax(item, out Exception? ex, out bool mismatch) || applyTaxToAllLineItems;
 
@@ -127,8 +127,8 @@ namespace DocumentExtraction.Processing.Core
 
                     }
                     //Compare with subtotal -> taxExclusive total
-                    double calculatedLineTotalInc = item.UnitPriceTaxInclusive * item.Quantity * (1 - discountPercentage / 100);
-                    if (!hasTax && Math.Abs(calculatedLineTotalInc - item.LineTotal) <= Math.Pow(0.1, data.DecimalPoint - 1) * 5)
+                    decimal calculatedLineTotalInc = item.UnitPriceTaxInclusive * item.Quantity * (1 - discountPercentage / 100);
+                    if (!hasTax && Math.Abs(calculatedLineTotalInc - item.LineTotal) <= Money.Unit(data.DecimalPoint - 1) * 5)
                     {
                         item.LineTotalTaxExclusive = item.LineTotalTaxInclusive;
                         item.UnitPriceTaxExclusive = item.UnitPriceTaxInclusive;
@@ -145,16 +145,16 @@ namespace DocumentExtraction.Processing.Core
                     //by construction. The extracted LineTotal is used only as a cross-check (hasTax detection above).
                     item.LineTotalTaxInclusive = item.UnitPriceTaxInclusive * item.Quantity;
                     item.LineTotalTaxExclusive = item.UnitPriceTaxExclusive * item.Quantity;
-                    item.Tax = hasTax ? (item.LineTotalTaxInclusive - item.LineTotalTaxExclusive) * (1 - discountPercentage / 100) : 0.0;
+                    item.Tax = hasTax ? (item.LineTotalTaxInclusive - item.LineTotalTaxExclusive) * (1 - discountPercentage / 100) : 0.0m;
                     item.LineTotal = GetRounding(calculatedLineTotalInc, data.DecimalPoint, MidpointRounding.AwayFromZero);
 
-                    if (!IsLineItemAccurate(item, out double variance))
+                    if (!IsLineItemAccurate(item, out decimal variance))
                     {
                         //Attempt to recalculate line item
                         //AdjustLineItem(item, hasTax, true, data.IsDiscountIncludeAdditionalFee, data.IsTaxAfterDiscount);
                         //Log warning
                         _logger.Warn($"Line item {lineItemIndicator} might not be accurate");
-                        logBuilder.AppendWarning($"Line item {lineItemIndicator} might not be accurate - variance  {variance}");
+                        logBuilder.AppendWarning($"Line item {lineItemIndicator} might not be accurate - variance  {variance:0.####}");
                     }
                     //Added recalulcated discount + tax to invoice data
                     //data.TotalDiscount += discount;

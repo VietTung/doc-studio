@@ -84,14 +84,12 @@ namespace DocumentExtraction.Pipeline
         public static ReconciliationResult? ToResult(ProcessingOutcome outcome)
         {
             if (outcome.Invoice is not { } invoice) return null;
-            static decimal D(double value) => ToDecimal(value) ?? 0;
             return new ReconciliationResult(
                 outcome.Attempts.FirstOrDefault(a => a.Selected)?.ClassName,
-                invoice.LineItems.Select(l => new ReconciledLine(l.ProductCode, l.Description, D(l.Quantity), D(l.UnitPriceTaxExclusive), D(l.UnitPriceTaxInclusive),
-                    D(l.Discount), D(l.Tax), D(l.LineTotalTaxExclusive), D(l.LineTotalTaxInclusive), l.IsAccurate)).ToList(),
-                new ReconciledTotals(D(invoice.SubTotal ?? 0), D(invoice.TotalTax), D(invoice.TotalDiscount), D(invoice.Freight), D(invoice.AdditionalFees), D(invoice.TotalAmount)),
-                // A rounding that is no number must not pass for a balanced invoice.
-                ToDecimal(invoice.RoundingAmount) ?? decimal.MaxValue,
+                invoice.LineItems.Select(l => new ReconciledLine(l.ProductCode, l.Description, l.Quantity, l.UnitPriceTaxExclusive, l.UnitPriceTaxInclusive,
+                    l.Discount, l.Tax, l.LineTotalTaxExclusive, l.LineTotalTaxInclusive, l.IsAccurate)).ToList(),
+                new ReconciledTotals(invoice.SubTotal ?? 0, invoice.TotalTax, invoice.TotalDiscount, invoice.Freight, invoice.AdditionalFees, invoice.TotalAmount),
+                invoice.RoundingAmount,
                 InvoiceConfidence.Explain(invoice));
         }
 

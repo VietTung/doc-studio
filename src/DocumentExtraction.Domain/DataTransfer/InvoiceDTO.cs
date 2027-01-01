@@ -69,9 +69,9 @@ namespace DocumentExtraction.Domain.DataTransfer
             ToEmail = toEmail;
         }
         public InvoiceDTO(int invoiceId, Guid emailAttachmentId, string supplierABN, string countryCode, string invoiceNumber, DateOnly invoiceDate, DateTime createdDate, DateOnly dueDate,
-            DateTime lastUpdatedDateTime, double? subTotal, double freight, double taxExclusiveFreight, double taxInclusiveFreight, double totalTax, double totalDiscount, double totalAmount,
-            double rounding, string? referenceNumber, string? supplierName, string? orderReferenceNumber, string? bSB, string? bankAccount, string? deliverTo, DateTime? resetDate, ProcessStatusType processStatus,
-            string? memo, double confidence, bool isProcessedUsingRawExtraction, double credit, int? coreProcessorId, double stampDuty, string? userNotes)
+            DateTime lastUpdatedDateTime, decimal? subTotal, decimal freight, decimal taxExclusiveFreight, decimal taxInclusiveFreight, decimal totalTax, decimal totalDiscount, decimal totalAmount,
+            decimal rounding, string? referenceNumber, string? supplierName, string? orderReferenceNumber, string? bSB, string? bankAccount, string? deliverTo, DateTime? resetDate, ProcessStatusType processStatus,
+            string? memo, double confidence, bool isProcessedUsingRawExtraction, decimal credit, int? coreProcessorId, decimal stampDuty, string? userNotes)
             : base(invoiceId, emailAttachmentId, supplierABN, countryCode, invoiceNumber, invoiceDate, createdDate, dueDate, lastUpdatedDateTime, subTotal, freight,
               taxExclusiveFreight, taxInclusiveFreight, totalTax, totalDiscount, totalAmount, rounding, referenceNumber, supplierName, orderReferenceNumber,
               bSB, bankAccount, deliverTo, resetDate, processStatus, memo, confidence, isProcessedUsingRawExtraction, credit, coreProcessorId, stampDuty, userNotes)

@@ -112,19 +112,19 @@ namespace DocumentExtraction.Domain.Mapping
                 case "SupplierAbn": ApplyScalarAbn(rawValue); break;
                 case "SupplierName": _invoice.SupplierName = rawValue; break;
                 case "SupplierAddress": _invoice.DeliverTo = rawValue; break;
-                case "TotalAmount": SetDouble(rawValue, v => _invoice.TotalAmount = v); break;
-                case "SubTotal": SetDouble(rawValue, v => _invoice.SubTotal = v); break;
-                case "Freight": SetDouble(rawValue, v => _invoice.Freight = v); break;
+                case "TotalAmount": SetDecimal(rawValue, v => _invoice.TotalAmount = v); break;
+                case "SubTotal": SetDecimal(rawValue, v => _invoice.SubTotal = v); break;
+                case "Freight": SetDecimal(rawValue, v => _invoice.Freight = v); break;
                 case "AdditionalFees": ApplyScalarAdditionalFee(column, rawValue); break;
                 case "DocumentType": ApplyDocType(rawValue); break;
                 case "ReferenceNumber": _invoice.ReferenceNumber = rawValue; break;
                 case "OrderReferenceNumber": _invoice.OrderReferenceNumber = rawValue; break;
                 case "Bsb": _invoice.BSB = rawValue; break;
                 case "AccountNumber": _invoice.BankAccount = rawValue; break;
-                case "TotalDiscount": SetDouble(rawValue, v => _invoice.TotalDiscount = v); break;
-                case "TotalTax": SetDouble(rawValue, v => _invoice.TotalTax = v); break;
-                case "StampDuty": SetDouble(rawValue, v => _invoice.StampDuty = v); break;
-                case "Credit": SetDouble(rawValue, v => _invoice.Credit = v); break;
+                case "TotalDiscount": SetDecimal(rawValue, v => _invoice.TotalDiscount = v); break;
+                case "TotalTax": SetDecimal(rawValue, v => _invoice.TotalTax = v); break;
+                case "StampDuty": SetDecimal(rawValue, v => _invoice.StampDuty = v); break;
+                case "Credit": SetDecimal(rawValue, v => _invoice.Credit = v); break;
                 // InvoiceSpecialTax: mapping is commented out in the greedy mapper (no special-tax column yet) — no-op.
                 case "InvoiceSpecialTax": break;
             }
@@ -163,10 +163,10 @@ namespace DocumentExtraction.Domain.Mapping
                         foreach (JsonProperty property in feeItem.EnumerateObject())
                         {
                             // Reproduced verbatim from InvoiceMapper, INCLUDING its latent precedence quirk: `a + b`
-                            // is a nullable double, so a null conversion makes the whole expression null and `?? 0.0`
+                            // is a nullable decimal, so a null conversion makes the whole expression null and `?? 0.0`
                             // RESETS AdditionalFees to 0 rather than leaving it unchanged. Kept for parity; flagged for
                             // separate remediation.
-                            _invoice.AdditionalFees = _invoice.AdditionalFees + ValueParser.ConvertToDouble(property.Value.ToString()) ?? 0.0;
+                            _invoice.AdditionalFees = _invoice.AdditionalFees + ValueParser.ConvertToDecimal(property.Value.ToString()) ?? 0.0m;
                         }
                     }
                 }
@@ -261,11 +261,11 @@ namespace DocumentExtraction.Domain.Mapping
         private void ApplyScalarAdditionalFee(string column, string? rawValue)
         {
             if (string.IsNullOrEmpty(rawValue)) return;
-            double? converted = ValueParser.ConvertToDouble(rawValue);
+            decimal? converted = ValueParser.ConvertToDecimal(rawValue);
             if (converted != null)
             {
                 _invoice.AdditionalFees += converted.Value;
-                _invoice.AdditionalDetails.Add(new SectionDetail<double>(rawValue, column, converted.Value));
+                _invoice.AdditionalDetails.Add(new SectionDetail<double>(rawValue, column, (double)converted.Value));
             }
         }
 
@@ -290,21 +290,21 @@ namespace DocumentExtraction.Domain.Mapping
         private void FetchInvoiceTax(string? taxString)
         {
             if (string.IsNullOrEmpty(taxString)) return;
-            double? converted = ValueParser.ConvertToDouble(taxString);
+            decimal? converted = ValueParser.ConvertToDecimal(taxString);
             if (converted != null) _invoice.TotalTax = converted.Value;
         }
 
         private void FetchStampDuty(string? taxString)
         {
             if (string.IsNullOrEmpty(taxString)) return;
-            double? converted = ValueParser.ConvertToDouble(taxString);
+            decimal? converted = ValueParser.ConvertToDecimal(taxString);
             if (converted != null) _invoice.StampDuty = converted.Value;
         }
 
-        private static void SetDouble(string? rawValue, Action<double> set)
+        private static void SetDecimal(string? rawValue, Action<decimal> set)
         {
             if (string.IsNullOrEmpty(rawValue)) return;
-            double? converted = ValueParser.ConvertToDouble(rawValue);
+            decimal? converted = ValueParser.ConvertToDecimal(rawValue);
             if (converted != null) set(converted.Value);
         }
 

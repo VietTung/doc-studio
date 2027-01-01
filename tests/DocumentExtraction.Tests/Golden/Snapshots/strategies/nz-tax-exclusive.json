@@ -17,11 +17,11 @@
           "code": "A",
           "quantity": 10,
           "unitExclusive": 100,
-          "unitInclusive": 114.999,
+          "unitInclusive": 115,
           "totalExclusive": 1000,
-          "totalInclusive": 1149.99,
+          "totalInclusive": 1150,
           "discount": 0,
-          "tax": 149.999,
+          "tax": 150,
           "accurate": true
         }
       ]
@@ -40,7 +40,7 @@
           "code": "A",
           "quantity": 10,
           "unitExclusive": 100,
-          "unitInclusive": 114.999,
+          "unitInclusive": 115,
           "totalExclusive": 1000,
           "totalInclusive": 1150,
           "discount": 0,
@@ -63,7 +63,7 @@
           "code": "A",
           "quantity": 10,
           "unitExclusive": 100,
-          "unitInclusive": 114.999,
+          "unitInclusive": 115,
           "totalExclusive": 1000,
           "totalInclusive": 1150,
           "discount": 0,

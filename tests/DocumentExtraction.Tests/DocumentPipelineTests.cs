@@ -144,6 +144,100 @@ namespace DocumentExtraction.Tests
             Assert.That(HeaderFieldDetector.Detect(reader, 0, null).FirstOrDefault(f => f.Field == HeaderField.TotalAmount)?.Value, Is.EqualTo(expected));
         }
 
+        /// <summary>Discounts of 1% and 0.5% read from the page: 10 x 100 and 4 x 50 before them, and 2 x 40 without one.</summary>
+        [TestCase("Disc", "1%", "0.5%", "0%")]
+        [TestCase("Disc %", "1%", "0.5%", "0%")]
+        [TestCase("Disc %", "1", "0.5", "0")]
+        [TestCase("Disc %", "1.00", "0.50", "0.00")]
+        [TestCase("Disc %", "0.01", "0.005", "0")]
+        [TestCase("Disc", "0.01", "0.005", "0")]
+        [TestCase("Disc", "$10.00", "$1.00", "$0.00")]
+        [TestCase("Disc", "10.00", "1.00", "0.00")]
+        public async Task SmallDiscounts(string header, params string[] discounts)
+        {
+            var result = (await ExtractAsync(DiscountPdf(header, "2", discounts))).Results.Single();
+
+            Assert.That(result.Decision, Is.EqualTo(GateDecision.Accepted), string.Join("; ", result.Failures));
+            Assert.That(result.Reconciliation!.Totals.Discount, Is.EqualTo(11m));
+        }
+
+        /// <summary>$4 off 80 is close to 4%: the engine's own line total (76.80) must not replace the printed 76.00.</summary>
+        [TestCase("4.00")]
+        [TestCase("$4.00")]
+        [TestCase("5%")]
+        public async Task AnAmountCloseToThePercentage(string discount)
+        {
+            var result = (await ExtractAsync(DiscountPdf("Disc", "2", new[] { "10.00", "1.00", discount }, lastTotal: 76))).Results.Single();
+
+            Assert.That(result.Decision, Is.EqualTo(GateDecision.Accepted), string.Join("; ", result.Failures));
+            Assert.That(result.Reconciliation!.Totals.Discount, Is.EqualTo(15m));
+        }
+
+        /// <summary>The same invoice with its discounts in dollars or percent, and no quantity on the last line.</summary>
+        [TestCase("$10.00", "$1.00", "$0.00")]
+        [TestCase("1%", "0.5%", "0%")]
+        public async Task DiscountsNextToAMissingQuantity(params string[] discounts)
+        {
+            var result = (await ExtractAsync(DiscountPdf("Disc", "", discounts))).Results.Single();
+
+            Assert.That(result.Decision, Is.EqualTo(GateDecision.Accepted), string.Join("; ", result.Failures));
+            Assert.That(result.Reconciliation!.Totals.Discount, Is.EqualTo(11m));
+            Assert.That(result.Reconciliation.Lines.Select(l => l.Quantity), Is.EqualTo(new[] { 10m, 4m, 2m }));
+        }
+
+        /// <summary>No quantity printed on a discounted line: 2 x 40 less 5% or $4 is 76.00, and 2 x 38 with the 5% already in the price.</summary>
+        [TestCase("Disc", "5%", "40.00", 15)]
+        [TestCase("Disc %", "5", "40.00", 15)]
+        [TestCase("Disc %", "0.05", "40.00", 15)]
+        [TestCase("Disc", "$4.00", "40.00", 15)]
+        [TestCase("Disc", "4.00", "40.00", 15)]
+        [TestCase("Disc", "5%", "38.00", 11)]
+        public async Task AMissingQuantityOnADiscountedLine(string header, string discount, string price, int totalDiscount)
+        {
+            string[] others = header.Contains('%') ? new[] { "1", "0.5" } : new[] { "1%", "0.5%" };
+            var result = (await ExtractAsync(DiscountPdf(header, "", new[] { others[0], others[1], discount }, 76, price))).Results.Single();
+
+            Assert.That(result.Reconciliation!.Lines.Select(l => l.Quantity), Is.EqualTo(new[] { 10m, 4m, 2m }));
+            Assert.That(result.Reconciliation.Totals.Discount, Is.EqualTo((decimal)totalDiscount));
+            Assert.That(result.Decision, Is.EqualTo(GateDecision.Accepted), string.Join("; ", result.Failures));
+        }
+
+        /// <summary>180.00 at 10.00 with a bare 10.00 is 20 less 10% or 19 less $10: a person decides.</summary>
+        [Test]
+        public async Task AMissingQuantityThatCannotBeTold()
+        {
+            var result = (await ExtractAsync(DiscountPdf("Disc", "", new[] { "1%", "0.5%", "10.00" }, 180, "10.00"))).Results.Single();
+
+            Assert.That(result.Decision, Is.EqualTo(GateDecision.ManualReview));
+            Assert.That(result.Failures.Select(f => f.Check), Has.Member(AcceptanceCheck.LineFigures));
+            Assert.That(((TransactionDocument)result.Document!).Lines[2].Quantity, Is.Null, "nothing was printed");
+        }
+
+        private static byte[] DiscountPdf(string header, string lastQuantity, string[] discounts, decimal lastTotal = 80, string lastPrice = "40.00")
+        {
+            decimal net = 990 + 199 + lastTotal;
+            string Money(decimal value) => value.ToString("#,##0.00", System.Globalization.CultureInfo.InvariantCulture);
+            float[] x = { 46, 105, 285, 326, 395, 492 };
+            string[][] rows =
+            {
+                new[] { "SKU", "Product", "Qty", "Unit Price", header, "Ext Price" },
+                new[] { "SMP-C1", "Sample Product C1", "10", "100.00", discounts[0], "990.00" },
+                new[] { "SMP-C2", "Sample Product C2", "4", "50.00", discounts[1], "199.00" },
+                new[] { "SMP-C3", "Sample Product C3", lastQuantity, lastPrice, discounts[2], Money(lastTotal) },
+            };
+            var texts = new List<TextItem>
+            {
+                new(52, 780, 14, "SAMPLE SUPPLIER C", true), new(52, 749, 9, "ABN: 42 000 000 003"), new(415, 778, 18, "TAX INVOICE", true),
+                new(355, 712, 9, "Invoice Number:", true), new(455, 712, 9, "DISC-0001"), new(355, 696, 9, "Invoice Date:", true), new(455, 696, 9, "25/10/2026"),
+                new(365, 438, 9, "Sub Total:", true), new(494, 438, 9, "$" + Money(net)), new(365, 418, 9, "GST:", true), new(494, 418, 9, "$" + Money(net * 0.1m)),
+                new(365, 400, 9, "Invoice Total:", true), new(494, 400, 9, "$" + Money(net * 1.1m)),
+            };
+            for (int r = 0; r < rows.Length; r++)
+                for (int c = 0; c < x.Length; c++) texts.Add(new(x[c], r == 0 ? 585 : 578 - 20 * r, 9, rows[r][c], r == 0));
+
+            return BuildA4Pages(new Page(texts, new[] { new LineRule(40, 600, 555, 600), new LineRule(40, 578, 555, 578), new LineRule(40, 502, 555, 502) }));
+        }
+
         /// <summary>The web app, the MCP server and any later host share the engine, so it cannot depend on one of them.</summary>
         [Test]
         public void NoEngineProjectReferencesTheServer()

@@ -230,7 +230,7 @@ namespace DocumentExtraction.Domain.Mapping
                                 {
                                     foreach (JsonProperty additionalFeeItemRootProperty in additionalFeeItem.EnumerateObject())
                                     {
-                                        _invoice.AdditionalFees = _invoice.AdditionalFees + ValueParser.ConvertToDouble(additionalFeeItemRootProperty.Value.ToString()) ?? 0.0;
+                                        _invoice.AdditionalFees = _invoice.AdditionalFees + ValueParser.ConvertToDecimal(additionalFeeItemRootProperty.Value.ToString()) ?? 0.0m;
                                     }
                                 }
                             }
@@ -329,7 +329,7 @@ namespace DocumentExtraction.Domain.Mapping
                 var totalString = rootProperty.Value.ToString();
                 if (!string.IsNullOrEmpty(totalString))
                 {
-                    var convertedTotal = ValueParser.ConvertToDouble(totalString);
+                    var convertedTotal = ValueParser.ConvertToDecimal(totalString);
                     if (convertedTotal != null)
                     {
                         _invoice.TotalAmount = convertedTotal.Value;
@@ -341,7 +341,7 @@ namespace DocumentExtraction.Domain.Mapping
                 var totalString = rootProperty.Value.ToString();
                 if (!string.IsNullOrEmpty(totalString))
                 {
-                    var convertedTotal = ValueParser.ConvertToDouble(totalString);
+                    var convertedTotal = ValueParser.ConvertToDecimal(totalString);
                     if (convertedTotal != null)
                     {
                         _invoice.SubTotal = convertedTotal.Value;
@@ -353,7 +353,7 @@ namespace DocumentExtraction.Domain.Mapping
                 var freightString = rootProperty.Value.ToString();
                 if (!string.IsNullOrEmpty(freightString))
                 {
-                    var convertedTotal = ValueParser.ConvertToDouble(freightString);
+                    var convertedTotal = ValueParser.ConvertToDecimal(freightString);
                     if (convertedTotal != null)
                     {
                         _invoice.Freight = convertedTotal.Value;
@@ -365,12 +365,12 @@ namespace DocumentExtraction.Domain.Mapping
                 var additionalFeeString = rootProperty.Value.ToString();
                 if (!string.IsNullOrEmpty(additionalFeeString))
                 {
-                    var convertedTotal = ValueParser.ConvertToDouble(additionalFeeString);
+                    var convertedTotal = ValueParser.ConvertToDecimal(additionalFeeString);
                     if (convertedTotal != null)
                     {
                         //Expected to have 1+ additional fees in invoice summary; stack found value and save it as SectionDetail for further processing
                         _invoice.AdditionalFees += convertedTotal.Value;
-                        _invoice.AdditionalDetails.Add(new SectionDetail<double>(additionalFeeString, rootPropertyName, convertedTotal.Value));
+                        _invoice.AdditionalDetails.Add(new SectionDetail<double>(additionalFeeString, rootPropertyName, (double)convertedTotal.Value));
                     }
                 }
             }
@@ -413,7 +413,7 @@ namespace DocumentExtraction.Domain.Mapping
                 var discountString = rootProperty.Value.ToString();
                 if (!string.IsNullOrEmpty(discountString))
                 {
-                    var convertedTotal = ValueParser.ConvertToDouble(discountString);
+                    var convertedTotal = ValueParser.ConvertToDecimal(discountString);
                     if (convertedTotal != null)
                     {
                         _invoice.TotalDiscount = convertedTotal.Value;
@@ -433,7 +433,7 @@ namespace DocumentExtraction.Domain.Mapping
                 var creditString = rootProperty.Value.ToString();
                 if (!string.IsNullOrEmpty(creditString))
                 {
-                    var convertedTotal = ValueParser.ConvertToDouble(creditString);
+                    var convertedTotal = ValueParser.ConvertToDecimal(creditString);
                     if (convertedTotal != null)
                     {
                         _invoice.Credit = convertedTotal.Value;
@@ -447,7 +447,7 @@ namespace DocumentExtraction.Domain.Mapping
             //    var specialString = rootProperty.Value.ToString();
             //    if (!string.IsNullOrEmpty(specialString))
             //    {
-            //        var convertedTotal = ValueParser.ConvertToDouble(specialString);
+            //        var convertedTotal = ValueParser.ConvertToDecimal(specialString);
             //        if (convertedTotal != null)
             //        {
             //            TotalSpecialTax = convertedTotal.Value; //Assuming special tax is to be added to total tax
@@ -479,7 +479,7 @@ namespace DocumentExtraction.Domain.Mapping
             var taxString = rootProperty.Value.ToString();
             if (!string.IsNullOrEmpty(taxString))
             {
-                var convertedTotal = ValueParser.ConvertToDouble(taxString);
+                var convertedTotal = ValueParser.ConvertToDecimal(taxString);
                 if (convertedTotal != null)
                 {
                     _invoice.TotalTax = convertedTotal.Value;
@@ -492,7 +492,7 @@ namespace DocumentExtraction.Domain.Mapping
             var taxString = rootProperty.Value.ToString();
             if (!string.IsNullOrEmpty(taxString))
             {
-                var convertedTotal = ValueParser.ConvertToDouble(taxString);
+                var convertedTotal = ValueParser.ConvertToDecimal(taxString);
                 if (convertedTotal != null)
                 {
                     _invoice.StampDuty = convertedTotal.Value;

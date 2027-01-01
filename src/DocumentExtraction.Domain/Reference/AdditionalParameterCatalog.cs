@@ -132,13 +132,13 @@ namespace DocumentExtraction.Domain.Reference
                 ],
             },
 
-            new() { ParameterName = ADDITIONAL_PARAMETER.DEFAULT_QUANTITY, DefaultValue = "0", Description = "Default quantity if line item do not have extracted quantity" },
-            new() { ParameterName = ADDITIONAL_PARAMETER.IS_DISCOUNT_PERCENTAGE, DefaultValue = "TRUE", Description = "Specify whether extracted discount is in percentage for line item" },
+            new() { ParameterName = ADDITIONAL_PARAMETER.DEFAULT_QUANTITY, DefaultValue = "0", Description = "Quantity for line items printed without one (0 = leave them as they are)" },
+            new() { ParameterName = ADDITIONAL_PARAMETER.IS_DISCOUNT_PERCENTAGE, DefaultValue = "TRUE", Description = "Flagged true if line item discounts are percentages even though no % is printed; a printed % always counts" },
             new() { ParameterName = ADDITIONAL_PARAMETER.IS_DISCOUNT_IN_UNIT_PRICE, DefaultValue = "FALSE", Description = "Flagged true if extracted discount is included in unit price instead of subtotal" },
             new() { ParameterName = ADDITIONAL_PARAMETER.IS_DISCOUNT_INCLUDE_ADDITIONAL_FEE, DefaultValue = "FALSE", Description = "Flagged true if extracted discount is included in additional fee" },
             new() { ParameterName = ADDITIONAL_PARAMETER.APPLY_TAX_TO_ALL_ITEMS, DefaultValue = "FALSE", Description = "Flagged true if there is no tax indicator in line items, and it is certain that all line items are taxable" },
             new() { ParameterName = ADDITIONAL_PARAMETER.APPLY_SPECIAL_TAX_TO_ALL_ITEMS, DefaultValue = "FALSE", Description = "Flagged true if there is no special tax indicator in line items, and it is certain that all line items have special tax (i.e WET)" },
-            new() { ParameterName = ADDITIONAL_PARAMETER.APPLY_DISCOUNT_TO_ALL_ITEMS, DefaultValue = "0", Description = "when flagged true, apply discount based on input number (in percentage); used when there is discount percentage for all items but not specified in line item extraction" },
+            new() { ParameterName = ADDITIONAL_PARAMETER.APPLY_DISCOUNT_TO_ALL_ITEMS, DefaultValue = "0", Description = "Discount percentage for all line items (0 = none); used when the discount applies to every item but is not printed on the lines" },
             new() { ParameterName = ADDITIONAL_PARAMETER.TAX_INDICATOR, DefaultValue = "*", Description = "Character in Indicators field that specify taxable item(s) (i.e GST for AUS invoices)" },
             new() { ParameterName = ADDITIONAL_PARAMETER.SPECIAL_TAX_INDICATOR, DefaultValue = "*", Description = "Character in Indicators field that specify item(s) with additional taxable cost (i.e WET for AUS invoices)" },
 
@@ -150,8 +150,8 @@ namespace DocumentExtraction.Domain.Reference
                 Description = "Indicators field key that specify item(s) with discount",
                 Nested =
                 [
-                    new() { ParameterName = ADDITIONAL_PARAMETER.DISCOUNT_SYMBOL, DataType = DATATYPE.STRING, DefaultValue = "#", Description = "Charactor in Indicators specify discount item(s)" },
-                    new() { ParameterName = ADDITIONAL_PARAMETER.DEFAULT_DISCOUNT_PER_ITEM, DataType = DATATYPE.INT, DefaultValue = "0", Description = "Default discount value (in percentage) for item(s) with discount indicator" },
+                    new() { ParameterName = ADDITIONAL_PARAMETER.DISCOUNT_SYMBOL, DataType = DATATYPE.STRING, DefaultValue = "#", Description = "Character in Indicators field that specify discounted item(s)" },
+                    new() { ParameterName = ADDITIONAL_PARAMETER.DEFAULT_DISCOUNT_PER_ITEM, DataType = DATATYPE.DECIMAL, DefaultValue = "0", Description = "Discount percentage for the item(s) with the discount symbol (0 = leave them as printed)" },
                 ],
             },
 

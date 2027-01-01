@@ -14,14 +14,14 @@ namespace DocumentExtraction.Domain.Entities
         #region required fields
 
         public IList<LineItem> LineItems { get; set; }
-        public double AdditionalFees { get; set; }
+        public decimal AdditionalFees { get; set; }
         // Summary-scope additional fee resolved into its exclusive / inclusive split (parallel to
         // TaxExclusiveFreight / TaxInclusiveFreight). Populated by the summary-scope handler in Finalize.
-        public double TaxExclusiveAdditionalFee { get; set; }
-        public double TaxInclusiveAdditionalFee { get; set; }
+        public decimal TaxExclusiveAdditionalFee { get; set; }
+        public decimal TaxInclusiveAdditionalFee { get; set; }
         /// <summary>The tax rate (percent) to reconcile with; null uses the country's standard rate. 0 is a rate, not "unset".</summary>
-        public double? TaxRate { get; set; }
-        public double CalculatedLinesTotal { get; set; }
+        public decimal? TaxRate { get; set; }
+        public decimal CalculatedLinesTotal { get; set; }
         public int DecimalPoint { get; set; } = twoDecimalPlaces;
         public int DecimalPointQuantity { get; set; } = threeDecimalPlaces;
         public int DecimalPointUnitPrice { get; set; } = threeDecimalPlaces;
@@ -74,7 +74,7 @@ namespace DocumentExtraction.Domain.Entities
         // Special-tax (e.g. WET) basis of the line-item unit price. Defaults to false, overridable via additional param.
         public bool? IsLineItemUnitPriceSpecialTaxInclusive { get; set; } = null;
         public bool EffectiveLineItemUnitPriceSpecialTaxInclusive => IsLineItemUnitPriceSpecialTaxInclusive ?? false;
-        public double DefaultMissingQuantity { get; set; } = 0.0;
+        public decimal DefaultMissingQuantity { get; set; } = 0.0m;
         public bool IsDiscountInUnitPrice { get; set; } = false;
         public bool ApplyTaxToAdditionalFees { get; set; } = false;
         public bool ApplyTaxToFreight { get; set; } = false;
@@ -95,7 +95,7 @@ namespace DocumentExtraction.Domain.Entities
         #endregion
         public List<string> Abns = new List<string>();
 
-        public byte GetTaxType(double taxExcValue, double taxIncValue)
+        public byte GetTaxType(decimal taxExcValue, decimal taxIncValue)
         {
             if (Math.Abs(taxExcValue) < Math.Abs(taxIncValue)) return (byte)ApplicationConstant.FEE_TAX_TYPE.EXCLUSIVE;
             if (Math.Abs(taxExcValue) == Math.Abs(taxIncValue)) return (byte)ApplicationConstant.FEE_TAX_TYPE.NOTAX;
@@ -179,15 +179,15 @@ namespace DocumentExtraction.Domain.Entities
         }
 
         public Invoice(Guid emailAttachmentId, string supplierABN, string countryCode, DocumentType.Type documentType, ProcessStatusType processStatus,
-            string invoiceNumber, DateOnly invoiceDate, double totalAmount, DateTime lastUpdatedDateTime, DateTime createdDate, int invoiceId, IList<LineItem> lineItems,
-            string? memo, DateTime? resetDate, double? subTotal, string? referenceNumber, string? supplierName, string? orderReferenceNumber, DateOnly dueDate, string? bSB,
-            string? bankAccount, double freight, string? deliverTo, double taxExclusiveFreight, double taxInclusiveFreight, double? taxRate, double totalTax, double calculatedLinesTotal,
-            double totalDiscount, double rounding, int decimalPoint, int decimalPointQuantity, int decimalPointUnitPrice, int decimalPointDiscount, int decimalPointSubtotal,
+            string invoiceNumber, DateOnly invoiceDate, decimal totalAmount, DateTime lastUpdatedDateTime, DateTime createdDate, int invoiceId, IList<LineItem> lineItems,
+            string? memo, DateTime? resetDate, decimal? subTotal, string? referenceNumber, string? supplierName, string? orderReferenceNumber, DateOnly dueDate, string? bSB,
+            string? bankAccount, decimal freight, string? deliverTo, decimal taxExclusiveFreight, decimal taxInclusiveFreight, decimal? taxRate, decimal totalTax, decimal calculatedLinesTotal,
+            decimal totalDiscount, decimal rounding, int decimalPoint, int decimalPointQuantity, int decimalPointUnitPrice, int decimalPointDiscount, int decimalPointSubtotal,
             int decimalPointTax, bool isDiscountPercentage, bool isDiscountIncludeAdditionalFee, bool isTaxIncludeAdditionalFee, byte freightTaxType, byte additionalFeeTaxType,
             bool isTaxInclusive, List<string> abns,
-            IList<SectionDetail<double>> additionalDetails, double defaultMissingQty, bool isDiscountInUnitPrice, bool applyTaxToAdditionalfees, bool applyTaxToFreight, string? fileUrl,
-            bool isAllowZeroQty, bool isAllowZeroUnitPrice, bool isAllowZeroLineTotal, string? freightLineItemKeywords, string? discountLineItemKeywords, string? additionalFeeAsLineItemKeywords, double confidence, bool isProcessedUsingRawExtraction, bool isDiscountAppliedAfterTax, double additionalFees,
-            double credit, int? coreProcessorId, double stampDuty, bool isLineToalTaxExclusive, string? userNotes)
+            IList<SectionDetail<double>> additionalDetails, decimal defaultMissingQty, bool isDiscountInUnitPrice, bool applyTaxToAdditionalfees, bool applyTaxToFreight, string? fileUrl,
+            bool isAllowZeroQty, bool isAllowZeroUnitPrice, bool isAllowZeroLineTotal, string? freightLineItemKeywords, string? discountLineItemKeywords, string? additionalFeeAsLineItemKeywords, double confidence, bool isProcessedUsingRawExtraction, bool isDiscountAppliedAfterTax, decimal additionalFees,
+            decimal credit, int? coreProcessorId, decimal stampDuty, bool isLineToalTaxExclusive, string? userNotes)
             : base(invoiceId, emailAttachmentId, supplierABN, countryCode, invoiceNumber, invoiceDate, createdDate, dueDate, lastUpdatedDateTime, subTotal, freight, taxExclusiveFreight, taxInclusiveFreight,
                   totalTax, totalDiscount, totalAmount, rounding, referenceNumber, supplierName, orderReferenceNumber, bSB, bankAccount, deliverTo, resetDate ?? TimezoneHelper.CurrentDateTime, processStatus,
                   memo, confidence, isProcessedUsingRawExtraction, credit, coreProcessorId, stampDuty, userNotes)

@@ -25,7 +25,6 @@ namespace DocumentExtraction.Processing.Core
                 Dictionary<string, string>? logicParams = base.AdditionalParams?.Concat(new Dictionary<string, string>
                 {
                         {ApplicationConstant.ADDITIONAL_PARAMETER.IS_CASE_BOTTLE, ApplicationConstant.GetAdditionalParameterType(ApplicationConstant.ADDITIONAL_PARAMETER.IS_CASE_BOTTLE) ?? ApplicationConstant.DATATYPE.STRING  },
-                        {ApplicationConstant.ADDITIONAL_PARAMETER.IS_DISCOUNT_PERCENTAGE, ApplicationConstant.GetAdditionalParameterType(ApplicationConstant.ADDITIONAL_PARAMETER.IS_DISCOUNT_PERCENTAGE) ?? ApplicationConstant.DATATYPE.STRING  },
                         {ApplicationConstant.ADDITIONAL_PARAMETER.CASE_BOTTLE_SEPARATOR, ApplicationConstant.GetAdditionalParameterType(ApplicationConstant.ADDITIONAL_PARAMETER.CASE_BOTTLE_SEPARATOR) ?? ApplicationConstant.DATATYPE.STRING  }
 
                 }).ToDictionary<string,string>();
@@ -84,7 +83,7 @@ namespace DocumentExtraction.Processing.Core
 
             var lineItems = data.LineItems;
             //data.TotalDiscount = 0;
-            double lineItemsDiscount = 0;
+            decimal lineItemsDiscount = 0;
             foreach (var item in lineItems)
             {
                 string lineItemIndicator = string.Format("{0} {1}", item.ProductCode, item.Description).Trim();
@@ -102,11 +101,11 @@ namespace DocumentExtraction.Processing.Core
 
                 try
                 {
-                    double firstNum;
-                    double secondNum;
+                    decimal firstNum;
+                    decimal secondNum;
                     //Step 1: Extract qty from case/bottle, convert all to bottles
-                    double btlQty = 0;
-                    double caseQty = 0;
+                    decimal btlQty = 0;
+                    decimal caseQty = 0;
                     string qtyString = item.SectionQuantity.OriginalString ?? string.Empty;
                     if (string.IsNullOrEmpty(caseBottleSeparator) && Regex.IsMatch(qtyString, SEPARATOR_REGEX))
                     {
@@ -116,7 +115,7 @@ namespace DocumentExtraction.Processing.Core
                     if (string.IsNullOrEmpty(qtyString))
                     {
                         //Skip lineItem if qty is not found
-                        if (item.Quantity == 0.0)
+                        if (item.Quantity == 0.0m)
                         {
                             _logger.Warn($"Line item {lineItemIndicator} has no quantity");
                             logBuilder.AppendWarning($"Line item {lineItemIndicator} has no quantity");
@@ -140,7 +139,7 @@ namespace DocumentExtraction.Processing.Core
                     else
                     {
 
-                        if (TryGetDoublesbySeparator(qtyString, caseBottleSeparator, SEPARATOR_REGEX, out firstNum, out secondNum))
+                        if (TryGetDecimalsbySeparator(qtyString, caseBottleSeparator, SEPARATOR_REGEX, out firstNum, out secondNum))
                         {
                             if (isCaseBottle)
                             {
@@ -158,15 +157,15 @@ namespace DocumentExtraction.Processing.Core
                     bool convertToBtl = caseQty == 0;
 
                     //Get unit size -> convert case to bottle
-                    double totalCaseQty = 0;
-                    double unitSize = 0;
-                    if (TryGetDoublesbySeparator((item.UnitPack) ?? string.Empty, caseBottleSeparator, SEPARATOR_REGEX, out firstNum, out secondNum))
+                    decimal totalCaseQty = 0;
+                    decimal unitSize = 0;
+                    if (TryGetDecimalsbySeparator((item.UnitPack) ?? string.Empty, caseBottleSeparator, SEPARATOR_REGEX, out firstNum, out secondNum))
                     {
                         unitSize = isCaseSizeVolume ? firstNum : secondNum;
                     }
                     else
                     {
-                        unitSize = ValueParser.ConvertToDouble(item.UnitPack ?? string.Empty) ?? 0;
+                        unitSize = ValueParser.ConvertToDecimal(item.UnitPack ?? string.Empty) ?? 0;
                     }
                     if (unitSize == 0 && (caseQty != 0 || btlQty != 0))
                     {
@@ -181,23 +180,23 @@ namespace DocumentExtraction.Processing.Core
                     totalCaseQty = caseQty + (btlQty / unitSize);
                     //item.Quantity = totalCaseQty);
                     //Get unit price by bottle
-                    double base_cost = item.Quantity;
-                    double caseUnitPrice = base_cost;
+                    decimal base_cost = item.Quantity;
+                    decimal caseUnitPrice = base_cost;
 
                     //Get discount as both percentage and amount
                     //Amount will be to be added in total discount, while discount percentage is for line item recalculation
-                    double discount = GetDiscountAmount(data, item);
-                    double discountPercentage = GetDiscountPercentage(data, item);
+                    decimal discount = GetDiscountAmount(data, item);
+                    decimal discountPercentage = GetDiscountPercentage(data, item);
+                    //Check tax and wet indicator to update unit price
+                    bool hasTax = lineItemHasTax(item, out Exception? ex, out bool mismatch);
                     //Assigned extracted to recalculated value
                     item.Discount = discountPercentage;
                     item.DiscountAmount = discount;
-                    //Check tax and wet indicator to update unit price
-                    bool hasTax = lineItemHasTax(item, out Exception? ex, out bool mismatch);
                     //If the base cost already carries the special tax (WET), don't apply it again.
-                    double wetMultiply = (item.HasSpecialTax == true && !data.EffectiveLineItemUnitPriceSpecialTaxInclusive) ? GetSpecialTaxMultiply() : 1.0;
-                    double taxMultiply = hasTax ? GetTaxMultiply() : 1.0;
-                    double unitPriceTaxExc;
-                    double unitPriceTaxInc;
+                    decimal wetMultiply = (item.HasSpecialTax == true && !data.EffectiveLineItemUnitPriceSpecialTaxInclusive) ? GetSpecialTaxMultiply() : 1.0m;
+                    decimal taxMultiply = hasTax ? GetTaxMultiply() : 1.0m;
+                    decimal unitPriceTaxExc;
+                    decimal unitPriceTaxInc;
                     if (data.EffectiveLineItemUnitPriceTaxInclusive)
                     {
                         //Base cost already includes GST (e.g. landed unit cost): treat as GST-inclusive, back out GST for the exclusive.
@@ -209,8 +208,8 @@ namespace DocumentExtraction.Processing.Core
                         unitPriceTaxExc = caseUnitPrice * wetMultiply;
                         unitPriceTaxInc = unitPriceTaxExc * taxMultiply;
                     }
-                    double lineTotalTaxExclusive = unitPriceTaxExc * totalCaseQty;
-                    double lineTotalTaxInclusive = unitPriceTaxInc * totalCaseQty;
+                    decimal lineTotalTaxExclusive = unitPriceTaxExc * totalCaseQty;
+                    decimal lineTotalTaxInclusive = unitPriceTaxInc * totalCaseQty;
 
                     //Apply rounded calculation to invoice
                     item.UnitPriceTaxExclusive = unitPriceTaxExc;
@@ -218,9 +217,9 @@ namespace DocumentExtraction.Processing.Core
                     item.LineTotalTaxExclusive = lineTotalTaxExclusive;
                     item.LineTotalTaxInclusive = lineTotalTaxInclusive;
                     item.Tax = lineTotalTaxInclusive - lineTotalTaxExclusive;
-                    double variance;
+                    decimal variance;
                     //If there's variance of 0.01 or more, apply to tax
-                    if (IsLineItemAccurate(item, out variance, usingLineTotal: item.LineTotal > 0, margin: 0.01))
+                    if (IsLineItemAccurate(item, out variance, usingLineTotal: item.LineTotal > 0, margin: 0.01m))
                     {
                         item.Tax = item.Tax + variance;
                     }
@@ -237,7 +236,7 @@ namespace DocumentExtraction.Processing.Core
                     if (!IsLineItemAccurate(item, out variance))
                     {
                         //Log warning
-                        _logger.Warn($"Line item {lineItemIndicator} might not be accurate - variance {variance}");
+                        _logger.Warn($"Line item {lineItemIndicator} might not be accurate - variance {variance:0.####}");
                         logBuilder.AppendWarning($"Line item {lineItemIndicator} might not be accurate");
                     }
                     //Added recalulcated discount + tax to invoice data
@@ -263,7 +262,7 @@ namespace DocumentExtraction.Processing.Core
         /// <param name="firstNum"></param>
         /// <param name="secondNum"></param>
         /// <returns></returns>
-        private bool TryGetDoublesbySeparator(string orgString, string separator, string pattern, out double firstNum, out double secondNum)
+        private bool TryGetDecimalsbySeparator(string orgString, string separator, string pattern, out decimal firstNum, out decimal secondNum)
         {
             firstNum = 0;
             secondNum = 0;
@@ -271,21 +270,21 @@ namespace DocumentExtraction.Processing.Core
             {
                 separator = Regex.Match(orgString, pattern).Groups[0].Captures[0].Value;
             }
-            if (string.IsNullOrEmpty(separator) || !orgString.Contains(separator)) return Double.TryParse(orgString, out firstNum);
+            if (string.IsNullOrEmpty(separator) || !orgString.Contains(separator)) return Money.TryParse(orgString, out firstNum);
 
             string[] split = orgString.Split(separator);
             switch (split.Length)
             {
                 case 1:
-                    firstNum = ValueParser.ConvertToDouble(split[0]) ?? 0;
+                    firstNum = ValueParser.ConvertToDecimal(split[0]) ?? 0;
                     secondNum = 0;
                     break;
                 case 2:
-                    firstNum = ValueParser.ConvertToDouble(split[0]) ?? 0;
-                    secondNum = ValueParser.ConvertToDouble(split[1]) ?? 0;
+                    firstNum = ValueParser.ConvertToDecimal(split[0]) ?? 0;
+                    secondNum = ValueParser.ConvertToDecimal(split[1]) ?? 0;
                     break;
                 default:
-                    firstNum = ValueParser.ConvertToDouble(orgString) ?? 0;
+                    firstNum = ValueParser.ConvertToDecimal(orgString) ?? 0;
                     secondNum = 0;
                     break;
             }

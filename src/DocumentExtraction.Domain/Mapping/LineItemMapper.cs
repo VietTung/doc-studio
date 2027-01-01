@@ -177,20 +177,20 @@ namespace DocumentExtraction.Domain.Mapping
             using JsonDocument document = JsonDocument.Parse(jsonString);
             JsonElement root = document.RootElement;
 
-            FetchProperty(root, QuantityNames, v => _item.SectionQuantity = FetchSectionDetailProperty<double>(root, QuantityNames));
+            FetchProperty(root, QuantityNames, v => _item.SectionQuantity = FetchSectionDetailProperty<decimal>(root, QuantityNames));
             FetchProperty(root, ProductCodeNames, v => _item.ProductCode = v.GetString());
             FetchProperty(root, DescriptionNames, v => _item.Description = v.GetString());
-            FetchProperty(root, AdditionalFeesNames, v => _item.SectionAdditionalFee = UpdateAdditionalFee(FetchSectionDetailProperty<double>(root, AdditionalFeesNames)));
-            _item.UnitPrice = FetchDoubleProperty(root, UnitPriceNames);
-            _item.UnitPriceTaxInclusive = FetchDoubleProperty(root, UnitPriceIncludingGstNames);
-            _item.UnitPriceTaxExclusive = FetchDoubleProperty(root, UnitPriceExcludingGstNames);
-            FetchProperty(root, DiscountNames, v => _item.SectionDiscount = FetchSectionDetailProperty<double>(root, DiscountNames));
-            _item.LineTotal = FetchDoubleProperty(root, LineTotalNames);
-            _item.LineTotalTaxInclusive = FetchDoubleProperty(root, LineTotalIncludingGstNames);
-            _item.LineTotalTaxExclusive = FetchDoubleProperty(root, LineTotalExcludingGstNames);
+            FetchProperty(root, AdditionalFeesNames, v => _item.SectionAdditionalFee = UpdateAdditionalFee(FetchSectionDetailProperty<decimal>(root, AdditionalFeesNames)));
+            _item.UnitPrice = FetchDecimalProperty(root, UnitPriceNames);
+            _item.UnitPriceTaxInclusive = FetchDecimalProperty(root, UnitPriceIncludingGstNames);
+            _item.UnitPriceTaxExclusive = FetchDecimalProperty(root, UnitPriceExcludingGstNames);
+            FetchProperty(root, DiscountNames, v => _item.SectionDiscount = FetchSectionDetailProperty<decimal>(root, DiscountNames));
+            _item.LineTotal = FetchDecimalProperty(root, LineTotalNames);
+            _item.LineTotalTaxInclusive = FetchDecimalProperty(root, LineTotalIncludingGstNames);
+            _item.LineTotalTaxExclusive = FetchDecimalProperty(root, LineTotalExcludingGstNames);
             FetchProperty(root, TaxNames, v => _item.Tax = GetTax(v.ToString()));
             FetchProperty(root, SpecialTaxNames, v => _item.SpecialTax = GetSpecialTax(v.ToString()));
-            _item.Freight = FetchDoubleProperty(root, FreightNames);
+            _item.Freight = FetchDecimalProperty(root, FreightNames);
             FetchProperty(root, BrandNames, v => _item.BrandName = v.GetString());
             FetchProperty(root, MeasurementNames, v => _item.UnitOfMeasure = v.GetString());
             FetchProperty(root, CategoryNames, v => _item.Category = v.GetString());
@@ -199,9 +199,9 @@ namespace DocumentExtraction.Domain.Mapping
             FetchProperty(root, WeightOrVolumeNames, v => _item.WeightOrVolume = GetWeightOrVolume(v.ToString()));
         }
 
-        private SectionDetail<double> UpdateAdditionalFee(SectionDetail<double> additionalFee)
+        private SectionDetail<decimal> UpdateAdditionalFee(SectionDetail<decimal> additionalFee)
         {
-            SectionDetail<double> _currentAdditionalFee = _item.SectionAdditionalFee;
+            SectionDetail<decimal> _currentAdditionalFee = _item.SectionAdditionalFee;
 
             // WET is a special-tax multiplier for AU invoices within the scope of this solution - NOT an additional
             // fee. If the matched column is WET, flag the line as special-taxed and do not accumulate its amount as
@@ -240,10 +240,10 @@ namespace DocumentExtraction.Domain.Mapping
         }
 
         // The rules live in LineItemTaxIndicator, shared with internal extraction (2026-10-17).
-        private double GetTax(string? taxString, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA) =>
+        private decimal GetTax(string? taxString, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA) =>
             LineItemTaxIndicator.ReadTax(taxString, _item, countryCode);
 
-        private double GetSpecialTax(string? taxString, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA) =>
+        private decimal GetSpecialTax(string? taxString, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA) =>
             LineItemTaxIndicator.ReadSpecialTax(taxString, _item, countryCode);
 
         private static void FetchProperty(JsonElement root, List<string> propertyNames, Action<JsonElement> setProperty)
@@ -290,8 +290,8 @@ namespace DocumentExtraction.Domain.Mapping
                             case Type t when t == typeof(int):
                                 result = propElement.GetInt32();
                                 break;
-                            case Type t when t == typeof(double):
-                                result = GetDouble(propElement.ToString());
+                            case Type t when t == typeof(decimal):
+                                result = GetDecimal(propElement.ToString());
                                 break;
                             case Type t when t == typeof(DateTime):
                                 result = GetDateTime(propElement.ToString());
@@ -315,7 +315,7 @@ namespace DocumentExtraction.Domain.Mapping
             return sectionDetail;
         }
 
-        private static double FetchDoubleProperty(JsonElement root, List<string> propertyNames)
+        private static decimal FetchDecimalProperty(JsonElement root, List<string> propertyNames)
         {
             foreach (var name in propertyNames)
             {
@@ -323,8 +323,8 @@ namespace DocumentExtraction.Domain.Mapping
                 if (property.Value.ValueKind != JsonValueKind.Undefined)
                 {
                     JsonElement propElement = property.Value;
-                    var value = GetDouble(property.Value.ToString());
-                    if (value != 0.0)
+                    var value = GetDecimal(property.Value.ToString());
+                    if (value != 0.0m)
                     {
                         return value;
                     }
@@ -334,18 +334,18 @@ namespace DocumentExtraction.Domain.Mapping
                     }
                 }
             }
-            return 0.0;
+            return 0.0m;
         }
 
-        private static double GetDouble(string? value)
+        private static decimal GetDecimal(string? value)
         {
             if (string.IsNullOrWhiteSpace(value))
             {
-                return 0.0;
+                return 0.0m;
             }
             else
             {
-                return ValueParser.ConvertToDouble(value) ?? 0.0;
+                return ValueParser.ConvertToDecimal(value) ?? 0.0m;
             }
         }
 

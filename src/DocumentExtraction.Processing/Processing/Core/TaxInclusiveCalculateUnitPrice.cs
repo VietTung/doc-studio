@@ -36,7 +36,7 @@ namespace DocumentExtraction.Processing.Core
         public override Invoice Execute(Invoice data, LogHelper logBuilder, Dictionary<string, string>? additionalParam = null)
         {
             SetTaxRates(data);
-            ApplyWeightOrVolumeQuantity(data);
+            ApplyWeightOrVolumeQuantity(data, additionalParam);
             bool applyTaxToAllLineItems = ApplyTaxToAllLineItems(data);
             _logger.Info("Executing Invoice Tax Inclusive Calculate Unit Price");
             data.IsSubtotalTaxInclusive = true;
@@ -45,7 +45,7 @@ namespace DocumentExtraction.Processing.Core
 
             var lineItems = data.LineItems;
             //data.TotalDiscount = 0;
-            double lineItemsDiscount = 0;
+            decimal lineItemsDiscount = 0;
             foreach (var item in lineItems)
             {
                 string lineItemIndicator = string.Format("{0} {1}", item.ProductCode, item.Description).Trim();
@@ -64,8 +64,8 @@ namespace DocumentExtraction.Processing.Core
                 {
                     //Get discount as both percentage and amount
                     //Amount will be to be added in total discount, while discount percentage is for line item recalculation
-                    double discount = GetDiscountAmount(data, item);
-                    double discountPercentage = GetDiscountPercentage(data, item);
+                    decimal discount = GetDiscountAmount(data, item);
+                    decimal discountPercentage = GetDiscountPercentage(data, item);
                     //Tax indicator; this logic trusts the extracted flag (does not infer from a residual),
                     //so an unknown (null) HasTax falls back only to a non-zero extracted Tax amount.
                     bool hasTax = ResolveHasTax(item) || applyTaxToAllLineItems;
@@ -89,13 +89,13 @@ namespace DocumentExtraction.Processing.Core
 
 
                     item.Tax = hasTax ? (item.LineTotalTaxInclusive - item.LineTotalTaxExclusive) * (1 - discountPercentage / 100) : 0;
-                    if (!IsLineItemAccurate(item, out double variance))
+                    if (!IsLineItemAccurate(item, out decimal variance))
                     {
                         //Attempt to recalculate line item
                         //AdjustLineItem(item, hasTax, true, data.IsDiscountIncludeAdditionalFee, data.IsTaxAfterDiscount);
                         //Log warning
                         _logger.Warn($"Line item {lineItemIndicator} might not be accurate");
-                        logBuilder.AppendWarning($"Line item {lineItemIndicator} might not be accurate - variance {variance}");
+                        logBuilder.AppendWarning($"Line item {lineItemIndicator} might not be accurate - variance {variance:0.####}");
                     }
                     //Added recalulcated discount + tax to invoice data
                     //data.TotalDiscount += discount;
