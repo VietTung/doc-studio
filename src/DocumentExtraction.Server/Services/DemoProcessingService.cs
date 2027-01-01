@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DocumentExtraction.Server.Models;
 using DocumentExtraction.Pipeline;
 using DocumentExtraction.Processing;
@@ -19,7 +20,7 @@ namespace DocumentExtraction.Server.Services
 
         public async Task<DemoProcessResponse> ProcessAsync(DemoProcessRequest request)
         {
-            var region = ProcessingRegion.Resolve(request.Country, request.TaxRate);
+            var requested = ProcessingRegion.Resolve(request.Country, request.TaxRate);
             string fileName = string.IsNullOrWhiteSpace(request.FileName) ? "demo-invoice.json" : request.FileName;
             string mode = request.Scenarios is { Count: > 0 } ? "scenarios" : "auto";
 
@@ -33,6 +34,7 @@ namespace DocumentExtraction.Server.Services
             for (int index = 0; index < invoiceJsons.Count; index++)
             {
                 var invoiceResult = new DemoInvoiceProcessResult { Index = index };
+                var region = requested.On(DateOf(invoiceJsons[index]));
                 if (mode == "scenarios")
                 {
                     var scenarios = request.Scenarios!.Select((s, i) => new ProcessingScenario
@@ -49,13 +51,25 @@ namespace DocumentExtraction.Server.Services
                 else
                 {
                     var outcome = await _reconciler.ReconcileAsync(invoiceJsons[index], region, fileName);
-                    invoiceResult.Runs.Add(ToRun("auto", "Auto (6 core strategies)", null, outcome, fileName));
+                    invoiceResult.Runs.Add(ToRun("auto", $"Auto ({region.Pack.StrategyIds.Count} core strategies)", null, outcome, fileName));
                 }
 
                 response.Invoices.Add(invoiceResult);
             }
 
             return response;
+        }
+
+        // The invoice's own date, which the rate depends on.
+        private static DateOnly? DateOf(string invoiceJson)
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(invoiceJson);
+                return TemplateExtractionEnvelope.TryRead(json.RootElement, out var content) && content.Invoices.Count > 0 && content.Invoices[0].InvoiceDate is var date && date != default ? date : null;
+            }
+            // Edited by hand in the studio: processing reports what is wrong with it.
+            catch (JsonException) { return null; }
         }
 
         public IReadOnlyList<string> GetCoreLogicClasses()

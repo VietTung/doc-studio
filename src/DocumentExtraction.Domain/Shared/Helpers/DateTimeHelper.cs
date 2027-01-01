@@ -79,8 +79,20 @@ namespace DocumentExtraction.Domain.Shared.Helpers
             return read;
         }
 
+        private static readonly Regex JapaneseForm = new(@"(?:(?<era>令和|平成)\s*(?<n>\d{1,2}|元)|(?<y>\d{4}))\s*年\s*(?<m>\d{1,2})\s*月\s*(?<d>\d{1,2})\s*日", RegexOptions.Compiled);
+
+        /// <summary>2026年10月14日 or 令和8年10月14日 (元 is an era's first year) as 2026-10-14; null for any other text.</summary>
+        public static string? JapaneseDate(string text)
+        {
+            if (JapaneseForm.Match(text) is not { Success: true } m) return null;
+            int Number(string group) => int.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture);
+            int year = m.Groups["y"].Success ? Number("y") : (m.Groups["era"].Value == "令和" ? 2018 : 1988) + (m.Groups["n"].Value == "元" ? 1 : Number("n"));
+            return $"{year}-{Number("m"):00}-{Number("d"):00}";
+        }
+
         private static string Clean(string line)
         {
+            line = JapaneseDate(line) ?? line;
             line = Dashes.Replace(line, "-");
             line = OrdinalSuffix.Replace(line, string.Empty);
             line = TimeOfDay.Replace(line, string.Empty);

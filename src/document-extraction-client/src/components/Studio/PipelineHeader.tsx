@@ -1,11 +1,12 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Button, Card, Popconfirm, Select, Space, Statistic, Tag, Tooltip, Typography, theme } from "antd";
 import { CaretRightOutlined, DownloadOutlined, FilePdfOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useDemoStore } from "../../stores/useDemoStore";
-import { TAX_PRESETS } from "../../types/demo";
+import type { TaxRegion } from "../../types/demo";
 import { exportAllJson, runFullPipeline } from "./actions";
-import { selectedRun, stageSummaries } from "./derive";
+import { selectedDocument, selectedRun, stageSummaries } from "./derive";
 import { ScoreCell } from "./ScoreBreakdowns";
+import { money } from "./shared";
 import { useStudioRuntime } from "./StudioContext";
 
 const overallPill = (statuses: string[]): { color: string; text: string } => {
@@ -18,6 +19,11 @@ const overallPill = (statuses: string[]): { color: string; text: string } => {
   return { color: "default", text: "Awaiting PDF" };
 };
 
+const regionOption = (r: TaxRegion) => {
+  const taxed = r.rates.filter((rate) => rate > 0);
+  return { value: r.code, label: `${r.name} (${taxed.length ? `${taxed.join("% / ")}%` : "no tax"})${r.isResearched ? "" : " *"}` };
+};
+
 const PipelineHeader: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const { token } = theme.useToken();
   const { api, emitEvent } = useStudioRuntime();
@@ -25,18 +31,34 @@ const PipelineHeader: React.FC<{ compact?: boolean }> = ({ compact = false }) =>
   const detection = useDemoStore((s) => s.detection);
   const extraction = useDemoStore((s) => s.extraction);
   const reconciliation = useDemoStore((s) => s.reconciliation);
-  const taxPresetKey = useDemoStore((s) => s.taxPresetKey);
-  const setTaxPresetKey = useDemoStore((s) => s.setTaxPresetKey);
+  const country = useDemoStore((s) => s.country);
+  const setCountry = useDemoStore((s) => s.setCountry);
+  const regions = useDemoStore((s) => s.regions);
+  const setRegions = useDemoStore((s) => s.setRegions);
+
+  useEffect(() => {
+    // Without the list the default country stays, which works.
+    api.getRegions().then(setRegions).catch(() => undefined);
+  }, [api, setRegions]);
   const reset = useDemoStore((s) => s.reset);
 
-  const stages = stageSummaries(pdf, detection, extraction, reconciliation);
+  const documents = useDemoStore((s) => s.documents);
+  const stages = stageSummaries(pdf, detection, extraction, reconciliation, documents);
   const state = overallPill(stages.map((s) => s.status));
   const det = extraction.response?.detection ?? detection.detection;
   const score = extraction.response?.extractionScore ?? null;
   const run = selectedRun(reconciliation);
   const winner = run?.run.attempts.find((a) => a.selected);
-  const busy = detection.busy || extraction.busy || reconciliation.busy;
-  const totalMs = (extraction.elapsedMs ?? detection.elapsedMs ?? 0) + (reconciliation.elapsedMs ?? 0);
+  // A statement has a difference between its balances where an invoice has a rounding.
+  const statement = selectedDocument(documents)?.result.statement;
+  const variance = statement ? statement.difference : run?.run.invoice ? run.run.invoice.roundingAmount ?? 0 : undefined;
+  const varianceColor =
+    typeof variance !== "number" ? undefined : Math.abs(variance) <= (statement ? 0 : 1) ? token.colorSuccess : token.colorError;
+  const confidence = statement?.confidence.confidence ?? winner?.confidence;
+  const confidenceColor = confidence === undefined ? undefined : confidence >= 0.9 ? token.colorSuccess : token.colorWarning;
+  const confidenceText = confidence === undefined ? "-" : `${Math.round(confidence * 100)}%`;
+  const busy = documents.busy || detection.busy || extraction.busy || reconciliation.busy;
+  const totalMs = (documents.elapsedMs ?? 0) + (extraction.elapsedMs ?? detection.elapsedMs ?? 0) + (reconciliation.elapsedMs ?? 0);
 
   if (compact) {
     return (
@@ -79,9 +101,9 @@ const PipelineHeader: React.FC<{ compact?: boolean }> = ({ compact = false }) =>
             <Select
               size="small"
               style={{ flex: 1, minWidth: 140 }}
-              value={taxPresetKey}
-              onChange={setTaxPresetKey}
-              options={TAX_PRESETS.map((p) => ({ value: p.key, label: p.label }))}
+              value={country}
+              onChange={setCountry}
+              options={regions.map(regionOption)}
             />
             <Button
               size="small"
@@ -93,7 +115,7 @@ const PipelineHeader: React.FC<{ compact?: boolean }> = ({ compact = false }) =>
             </Button>
           </div>
 
-          {(totalMs > 0 || det || winner) && (
+          {(totalMs > 0 || det || confidence !== undefined) && (
             <div
               className="grid grid-cols-4 gap-1 rounded px-2 py-1 text-center"
               style={{ background: token.colorFillAlter, fontSize: 11 }}
@@ -118,28 +140,14 @@ const PipelineHeader: React.FC<{ compact?: boolean }> = ({ compact = false }) =>
                 </strong>
               </div>
               <div>
-                <div style={{ color: token.colorTextSecondary }}>Round</div>
-                <strong
-                  style={{
-                    color: run?.run.invoice
-                      ? Math.abs(run.run.invoice.roundingAmount ?? 0) <= 1
-                        ? token.colorSuccess
-                        : token.colorError
-                      : undefined,
-                  }}
-                >
-                  {run?.run.invoice ? (run.run.invoice.roundingAmount ?? 0).toFixed(2) : "-"}
-                </strong>
+                <div style={{ color: token.colorTextSecondary }}>{statement ? "Diff" : "Round"}</div>
+                <strong style={{ color: varianceColor }}>{money(variance)}</strong>
+
               </div>
               <div>
                 <div style={{ color: token.colorTextSecondary }}>Conf</div>
-                <strong
-                  style={{
-                    color: winner ? (winner.confidence >= 0.9 ? token.colorSuccess : token.colorWarning) : undefined,
-                  }}
-                >
-                  {winner ? `${Math.round(winner.confidence * 100)}%` : "-"}
-                </strong>
+                <strong style={{ color: confidenceColor }}>{confidenceText}</strong>
+
               </div>
             </div>
           )}
@@ -196,35 +204,25 @@ const PipelineHeader: React.FC<{ compact?: boolean }> = ({ compact = false }) =>
             }}
           />
           <Statistic
-            title="Rounding"
-            value={run?.run.invoice ? (run.run.invoice.roundingAmount ?? 0).toFixed(2) : "-"}
-            valueStyle={{
-              fontSize: 16,
-              color: run?.run.invoice
-                ? Math.abs(run.run.invoice.roundingAmount ?? 0) <= 1
-                  ? token.colorSuccess
-                  : token.colorError
-                : undefined,
-            }}
+            title={statement ? "Difference" : "Rounding"}
+            value={money(variance)}
+            valueStyle={{ fontSize: 16, color: varianceColor }}
           />
           <Statistic
             title="Confidence"
-            value={winner ? `${Math.round(winner.confidence * 100)}%` : "-"}
-            valueStyle={{
-              fontSize: 16,
-              color: winner ? (winner.confidence >= 0.9 ? token.colorSuccess : token.colorWarning) : undefined,
-            }}
+            value={confidenceText}
+            valueStyle={{ fontSize: 16, color: confidenceColor }}
           />
         </Space>
 
         <Space wrap>
-          <Tooltip title="Tax region assumed when reconciling (no supplier DB in demo)">
+          <Tooltip title="The country whose tax rules apply, with the rate of the document's date. * Rules not checked with the tax office.">
             <Select
               size="small"
-              style={{ width: 178 }}
-              value={taxPresetKey}
-              onChange={setTaxPresetKey}
-              options={TAX_PRESETS.map((p) => ({ value: p.key, label: p.label }))}
+              style={{ width: 210 }}
+              value={country}
+              onChange={setCountry}
+              options={regions.map(regionOption)}
             />
           </Tooltip>
           <Button

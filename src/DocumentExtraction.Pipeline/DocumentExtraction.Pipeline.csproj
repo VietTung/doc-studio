@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DocumentExtraction.Domain\DocumentExtraction.Domain.csproj" />
+    <ProjectReference Include="..\DocumentExtraction.Regions\DocumentExtraction.Regions.csproj" />
     <ProjectReference Include="..\DocumentExtraction.Pdf\DocumentExtraction.Pdf.csproj" />
     <ProjectReference Include="..\DocumentExtraction.Processing\DocumentExtraction.Processing.csproj" />
   </ItemGroup>

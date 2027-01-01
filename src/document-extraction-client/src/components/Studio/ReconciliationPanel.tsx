@@ -270,7 +270,7 @@ const ReconciliationPanel: React.FC = () => {
             value={r.mode}
             onChange={(mode) => patch({ mode })}
             options={[
-              { label: "Auto (6 strategies)", value: "auto" },
+              { label: "Auto", value: "auto" },
               { label: "Custom Scenarios", value: "scenarios" },
             ]}
           />
@@ -288,8 +288,8 @@ const ReconciliationPanel: React.FC = () => {
 
       {r.mode === "auto" && (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          Evaluates all 6 generic strategies ({AUTO_CORE_LOGICS.join(", ")}), selects the first balancing within $1.00
-          (or minimum rounding variance), and discloses the exact 40/40/20 confidence breakdown.
+          Evaluates the 6 generic strategies ({AUTO_CORE_LOGICS.join(", ")}), and TaxByRate first where a country has several rates, selects the one that agrees best with the printed
+          figures among those balancing within $1.00 (or the smallest rounding), and discloses the exact 40/40/20 confidence breakdown.
         </Typography.Text>
       )}
 

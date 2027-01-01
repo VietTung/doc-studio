@@ -1,14 +1,14 @@
 {
   "knownDefect": null,
-  "selected": "TaxExclusiveCalculateUnitPrice",
+  "selected": "TaxExclusive",
   "selectedStatus": "Processed",
   "results": {
     "TaxExclusive": {
-      "succeeded": false,
-      "confidence": 0.8,
-      "rounding": 1,
+      "succeeded": true,
+      "confidence": 1,
+      "rounding": 0,
       "subTotal": 150,
-      "tax": 15.91,
+      "tax": 16,
       "discount": 0,
       "freight": 10,
       "total": 176,
@@ -38,11 +38,11 @@
       ]
     },
     "TaxExclusiveCalculateQuantity": {
-      "succeeded": false,
-      "confidence": 0.8,
-      "rounding": 1,
+      "succeeded": true,
+      "confidence": 1,
+      "rounding": 0,
       "subTotal": 150,
-      "tax": 15.91,
+      "tax": 16,
       "discount": 0,
       "freight": 10,
       "total": 176,

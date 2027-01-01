@@ -1,15 +1,15 @@
 import type { DemoApiClient } from "../../apis/demo";
 import { useDemoStore } from "../../stores/useDemoStore";
-import { TAX_PRESETS, type DemoEvent } from "../../types/demo";
+import type { DemoEvent } from "../../types/demo";
 import type { SectionRegionDto } from "../PDFViewer/types";
+import { isInvoiceLike, selectedDocument } from "./derive";
 import { cleanBase64, errorText, isJson, prettyJson } from "./shared";
 
 const store = () => useDemoStore.getState();
 
-function currentTaxPreset() {
-  const key = store().taxPresetKey;
-  return TAX_PRESETS.find((p) => p.key === key) ?? TAX_PRESETS[0];
-}
+
+/** The pages of the opened document, once the file has been split. */
+const selectedPages = () => selectedDocument(store().documents)?.segment.pages;
 
 const readBlobAsDataUri = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -41,7 +41,7 @@ export async function runAutoDetect(api: DemoApiClient, emit?: (ev: DemoEvent) =
   patchDetection({ busy: true, error: null });
   const started = performance.now();
   try {
-    const res = await api.autoDetect(cleanBase64(pdf.dataUri), 0);
+    const res = await api.autoDetect(cleanBase64(pdf.dataUri), (selectedPages()?.startPage ?? 1) - 1);
     const elapsedMs = Math.round(performance.now() - started);
     patchDetection({
       detection: res.detection,
@@ -66,15 +66,14 @@ export async function runAutoDetect(api: DemoApiClient, emit?: (ev: DemoEvent) =
 export async function runAutoExtract(api: DemoApiClient, emit?: (ev: DemoEvent) => void): Promise<boolean> {
   const { pdf, extraction, patchDetection, patchExtraction, patchReconciliation } = store();
   if (!pdf || extraction.busy) return false;
-  const preset = currentTaxPreset();
   patchExtraction({ busy: true, error: null });
   const started = performance.now();
   try {
     const res = await api.autoExtract({
+      ...selectedPages(),
       file: cleanBase64(pdf.dataUri),
       fileName: pdf.name,
-      country: preset.country,
-      taxRate: preset.taxRate,
+      country: store().country,
     });
     const elapsedMs = Math.round(performance.now() - started);
     patchDetection({
@@ -124,7 +123,6 @@ export function canReconcile(): boolean {
 export async function runReconcile(api: DemoApiClient, emit?: (ev: DemoEvent) => void): Promise<void> {
   const { pdf, extraction, reconciliation, patchReconciliation } = store();
   if (reconciliation.busy || !canReconcile()) return;
-  const preset = currentTaxPreset();
   patchReconciliation({ busy: true, error: null });
   const started = performance.now();
   try {
@@ -132,8 +130,7 @@ export async function runReconcile(api: DemoApiClient, emit?: (ev: DemoEvent) =>
       invoiceJson: extraction.json,
       fileName: pdf?.name,
       mode: reconciliation.mode,
-      country: preset.country,
-      taxRate: preset.taxRate,
+      country: store().country,
       scenarios:
         reconciliation.mode === "scenarios"
           ? reconciliation.scenarios.map((s) => ({
@@ -169,9 +166,48 @@ export async function runReconcile(api: DemoApiClient, emit?: (ev: DemoEvent) =>
   }
 }
 
-export async function runFullPipeline(api: DemoApiClient, emit?: (ev: DemoEvent) => void): Promise<void> {
-  const { pdf, setStage } = store();
-  if (!pdf) return;
+/** Splits the file into its documents and decides on each. Opens the document that was open, or the first that matters. */
+async function runDocuments(api: DemoApiClient, emit?: (ev: DemoEvent) => void): Promise<boolean> {
+  const { pdf, documents, country, patchDocuments, selectDocument } = store();
+  if (!pdf || documents.busy) return false;
+  patchDocuments({ busy: true, error: null });
+  const started = performance.now();
+  // Another file may have been loaded while this one was read.
+  const current = () => store().pdf?.dataUri === pdf.dataUri;
+  try {
+    const bundle = await api.extractDocuments({
+      file: cleanBase64(pdf.dataUri),
+      fileName: pdf.name,
+      country: store().country,
+    });
+    if (!current()) return false;
+    const elapsedMs = Math.round(performance.now() - started);
+    const first = Math.max(0, bundle.results.findIndex((r) => r.decision !== "Ignored"));
+    patchDocuments({ bundle, country, elapsedMs });
+    selectDocument(documents.bundle && documents.selected < bundle.results.length ? documents.selected : first);
+    emit?.({
+      type: "documents_complete",
+      payload: { documents: bundle.results.length, decisions: bundle.results.map((r) => r.decision), elapsedMs },
+    });
+    return true;
+  } catch (err) {
+    if (!current()) return false;
+    const msg = errorText(err);
+    patchDocuments({ error: msg, bundle: null, selected: 0, elapsedMs: null });
+    emit?.({ type: "error", payload: { stage: "documents", message: msg } });
+    return false;
+  } finally {
+    if (current()) patchDocuments({ busy: false });
+  }
+}
+
+/** The invoice stages for the opened document. Anything else is complete with the bundle. */
+async function runSelectedDocument(api: DemoApiClient, emit?: (ev: DemoEvent) => void): Promise<void> {
+  const { documents, setStage } = store();
+  if (!isInvoiceLike(selectedDocument(documents))) {
+    setStage("reconciliation");
+    return;
+  }
   setStage("extraction");
   const ok = await runAutoExtract(api, emit);
   if (ok) {
@@ -180,6 +216,19 @@ export async function runFullPipeline(api: DemoApiClient, emit?: (ev: DemoEvent)
   }
 }
 
+export async function runFullPipeline(api: DemoApiClient, emit?: (ev: DemoEvent) => void): Promise<void> {
+  const { pdf, setStage } = store();
+  if (!pdf) return;
+  setStage("extraction");
+  if (await runDocuments(api, emit)) await runSelectedDocument(api, emit);
+}
+
+export async function openDocument(api: DemoApiClient, index: number, emit?: (ev: DemoEvent) => void): Promise<void> {
+  const { documents, detection, extraction, reconciliation, selectDocument } = store();
+  if (index === documents.selected || documents.busy || detection.busy || extraction.busy || reconciliation.busy) return;
+  selectDocument(index);
+  await runSelectedDocument(api, emit);
+}
 export async function inspectDrawnRegion(
   api: DemoApiClient,
   region: SectionRegionDto,
@@ -220,10 +269,12 @@ export function downloadJson(fileName: string, value: unknown): void {
 }
 
 export function exportAllJson(): void {
-  const { pdf, detection, extraction, reconciliation } = store();
+  const { pdf, documents, detection, extraction, reconciliation } = store();
   const base = (pdf?.name ?? "invoice-demo").replace(/\.pdf$/i, "");
   downloadJson(`${base}.demo-output.json`, {
     file: pdf ? { name: pdf.name, sizeBytes: pdf.sizeBytes, pages: pdf.pages } : null,
+    documents: documents.bundle,
+    openedDocument: documents.bundle ? documents.selected : null,
     detection: detection.detection,
     generatedTemplate: detection.template,
     extraction: extraction.response

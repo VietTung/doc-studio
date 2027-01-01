@@ -4,17 +4,23 @@ using DocumentExtraction.Pdf.Abstractions;
 using DocumentExtraction.Pdf.Common;
 using DocumentExtraction.Pdf.Core;
 using DocumentExtraction.Domain.Mapping;
+using DocumentExtraction.Domain.Shared.Helpers;
+using DocumentExtraction.Regions;
 
 namespace DocumentExtraction.Pdf.AutoDetect
 {
     /// <summary>The invoice-level fields the detector looks for.</summary>
-    public enum HeaderField { SupplierAbn, InvoiceNumber, InvoiceDate, SubTotal, TotalTax, TotalAmount, DueDate }
+    public enum HeaderField { SupplierAbn, InvoiceNumber, InvoiceDate, SubTotal, TotalTax, TotalAmount, DueDate, Freight, Discount }
 
     /// <summary>One invoice-level value found on the page.</summary>
     /// <param name="Label">The label as printed, e.g. <c>Invoice No</c>.</param>
     /// <param name="Value">The value as it should be used: ABN as 11 digits, others as printed.</param>
     /// <param name="Region">The box around the value only (not the label). PDF points, bottom-left origin.</param>
-    public sealed record DetectedHeaderField(HeaderField Field, string Label, string Value, RectangleF Region);
+    public sealed record DetectedHeaderField(HeaderField Field, string Label, string Value, RectangleF Region)
+    {
+        /// <summary>0-based, in the file.</summary>
+        public int PageIndex { get; init; }
+    }
 
     /// <summary>
     /// Finds the invoice-level values a template needs before the engine will accept a page: supplier ABN, invoice
@@ -38,12 +44,12 @@ namespace DocumentExtraction.Pdf.AutoDetect
 
         private static readonly Regex AbnDigits = new(@"^\d{11}$", RegexOptions.Compiled);
         // Codes and symbols printed before an amount: "GBP 180.00", "S$163.50". Not any three letters: "INV 180.00" is no amount.
-        private const string Currency = @"(?:[A-Z]{1,3}\$|[$\u00A3\u20AC\u00A5]|AUD|NZD|SGD|USD|GBP|EUR|CAD|HKD|CHF|MYR)";
+        private const string Currency = @"(?:[A-Z]{1,3}\$|[$\u00A3\u20AC\u00A5]|AUD|NZD|SGD|USD|GBP|EUR|CAD|HKD|CHF|MYR|JPY)";
         private static readonly Regex Amount = new(@"^(?<sign>\(?-?)(?<currency>" + Currency + @")?\s?(?<number>\d[\d,]*\.\d{2}\)?-?)$", RegexOptions.Compiled);
         private static readonly Regex HasDigit = new(@"\d", RegexOptions.Compiled);
         private static readonly Regex CurrencyWord = new(@"^\(?-?" + Currency + "$", RegexOptions.Compiled);
         // A date's first word: has a digit, or is a month or weekday name ("12 Mar 2026", "Tuesday, 3 March").
-        private static readonly Regex DateStart = new(@"^(\d|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun))",
+        private static readonly Regex DateStart = new(@"^(\d|令和|平成|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun))",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         /// <summary>
@@ -129,17 +135,34 @@ namespace DocumentExtraction.Pdf.AutoDetect
                     "total_(incl_gst)", "amount_due", "total_due", "balance_due", "total_aud", "grand_total", "total_payable", "amount_payable",
                     "total_amount_due", "total_inc", "invoice_amount", "total_amount_payable",
                 },
+                [HeaderField.Freight] = new()
+                {
+                    "freight", "freight_charge", "freight_charges", "total_freight", "freight_ex_gst", "delivery", "delivery_fee", "delivery_charge", "delivery_charges",
+                    "shipping", "shipping_fee", "shipping_charge", "shipping_charges", "shipping_&_handling", "handling", "handling_fee", "courier", "courier_fee",
+                    "postage", "cartage", "fuel_levy", "fuel_surcharge",
+                },
+                [HeaderField.Discount] = new(FieldSpecCatalog.Summary.TotalDiscount.Keywords)
+                {
+                    "total_discounts", "less_discount", "less_discounts", "less_total_discount", "invoice_discount", "order_discount", "discount_applied",
+                    "trade_discount", "volume_discount", "special_discount", "customer_discount", "loyalty_discount", "promotional_discount",
+                    "less_trade_discount", "discount_ex_gst", "discount_excl_gst", "discount_(ex_gst)", "discount_(excl_gst)", "total_discount_ex_gst",
+                },
             };
+            foreach (var (field, words) in RegionPackRegistry.Countries.SelectMany(p => p.Words?.Labels ?? new Dictionary<string, string[]>()))
+                labels[Enum.Parse<HeaderField>(field)].UnionWith(words);
             return labels;
         }
+
+        /// <summary>True for the amounts printed with the totals.</summary>
+        internal static bool IsTotal(HeaderField field) => field is HeaderField.SubTotal or HeaderField.TotalTax or HeaderField.TotalAmount or HeaderField.Freight or HeaderField.Discount;
 
         /// <summary>The fields found on the page, at most one per field. <paramref name="table"/> limits where totals are looked for.</summary>
         public static IReadOnlyList<DetectedHeaderField> Detect(IPdfTextReader reader, int pageIndex, DetectedTable? table,
             PdfDocumentType kind = PdfDocumentType.INVOICE)
         {
-            var rows = LineItemTableDetector.BuildRows(reader.ExtractWordInfos(pageIndex))
-                .Select(r => new Line(r.Y, r.Top, r.FontSize, r.Cells.SelectMany(c => c.Words ?? new[] { c }).OrderBy(w => w.X).ToList()))
-                .ToList();
+            var cells = LineItemTableDetector.BuildRows(reader.ExtractWordInfos(pageIndex));
+            bool wholeAmounts = EastAsianText.HasWholeAmounts(cells);
+            var rows = cells.Select(r => ToLine(r) with { WholeAmounts = wholeAmounts }).ToList();
             if (rows.Count == 0) return Array.Empty<DetectedHeaderField>();
 
             float? tableTop = table == null ? null : table.HeaderRegion.Y + table.HeaderRegion.Height;
@@ -148,16 +171,30 @@ namespace DocumentExtraction.Pdf.AutoDetect
             var found = new List<DetectedHeaderField>();
             foreach (HeaderField field in Enum.GetValues<HeaderField>())
             {
-                bool isTotal = field is HeaderField.SubTotal or HeaderField.TotalTax or HeaderField.TotalAmount;
+                bool isTotal = IsTotal(field);
+                // Freight is a charge only below the line items: above them it is a delivery address or a method.
+                if (field == HeaderField.Freight && table == null) continue;
                 DetectedHeaderField? hit = null;
                 if (field == HeaderField.InvoiceNumber && kind == PdfDocumentType.CREDIT_NOTE)
                     hit = Find(field, CreditNoteNumberLabels, rows, isTotal, tableTop, tableBottom);
                 hit ??= Find(field, Labels[field], rows, isTotal, tableTop, tableBottom);
                 if (hit == null && field == HeaderField.InvoiceDate)
                     hit = Find(field, InvoiceDateFallbackLabels, rows, isTotal, tableTop, tableBottom);
-                if (hit != null) found.Add(hit);
+                if (field is HeaderField.Freight or HeaderField.Discount && hit?.Region.Y >= tableBottom) hit = null;
+                if (hit != null) found.Add(hit with { PageIndex = pageIndex });
             }
             return found;
+        }
+
+        private static Line ToLine(LineItemTableDetector.Row r) =>
+            new(r.Y, r.Top, r.FontSize, r.Cells.SelectMany(c => c.Words ?? new[] { c }).OrderBy(w => w.X).ToList());
+
+        /// <summary>A value of <paramref name="field"/>'s form beside or under one of the caller's own labels, outside the rows between top and bottom.</summary>
+        internal static DetectedHeaderField? FindLabelled(HeaderField field, HashSet<string> labels, IEnumerable<LineItemTableDetector.Row> rows, int pageIndex,
+            float? tableTop = null, float? tableBottom = null)
+        {
+            var lines = rows.Select(ToLine).ToList();
+            return lines.Count == 0 ? null : Find(field, labels, lines, IsTotal(field), tableTop, tableBottom) is { } hit ? hit with { PageIndex = pageIndex } : null;
         }
 
         /// <summary>The field's value by the first label in <paramref name="labels"/> that has one; null when none does.</summary>
@@ -178,6 +215,8 @@ namespace DocumentExtraction.Pdf.AutoDetect
                         string label = string.Join(" ", words.Skip(i).Take(len).Select(w => w.Text));
                         if (!IsLabel(labels, label)) continue;
                         if (labels == Labels[field] && IsDate(field) && IsPartOfAnotherDateLabel(field, words, i, len)) break;
+                        // "Early Payment Discount": an offer for paying early, not taken off this invoice.
+                        if (field == HeaderField.Discount && i > 0 && PaymentTerms.IsMatch(words[i - 1].Text)) break;
                         // In a row of column labels, "Order Date Due Date" reads "Date Due" across two columns; the label
                         // is the "Due Date" that follows.
                         if (IsDate(field) && words[i + len - 1].Text.Trim(':').Equals("due", StringComparison.OrdinalIgnoreCase)
@@ -214,7 +253,11 @@ namespace DocumentExtraction.Pdf.AutoDetect
             return null;
         }
 
-        private sealed record Line(float Y, float Top, float FontSize, List<LineItemTableDetector.Cell> Words);
+        private sealed record Line(float Y, float Top, float FontSize, List<LineItemTableDetector.Cell> Words)
+        {
+            /// <summary>The page is in yen: an amount has no cents to be known by.</summary>
+            public bool WholeAmounts { get; init; }
+        }
 
         private static bool IsDate(HeaderField field) => field is HeaderField.InvoiceDate or HeaderField.DueDate;
 
@@ -240,12 +283,14 @@ namespace DocumentExtraction.Pdf.AutoDetect
             return false;
         }
 
-        // A rate printed inside a tax label: "GST (10%):", "VAT 20%", "15% GST".
-        private static readonly Regex RateInLabel = new(@"\(?\d+(?:\.\d+)?\s?%\)?", RegexOptions.Compiled);
+        private static readonly Regex PaymentTerms = new(@"^(?:payment|settlement|early|prompt)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        // A rate printed inside a tax or discount label: "GST (10%):", "VAT 20%", "15% GST", "GST @ 9%", "Discount 5%".
+        private static readonly Regex RateInLabel = new(@"\(?@?\s?\d+(?:\.\d+)?\s?%\)?", RegexOptions.Compiled);
 
         private static bool IsLabel(HashSet<string> set, string text)
         {
-            if (set == Labels[HeaderField.TotalTax]) text = RateInLabel.Replace(text, string.Empty);
+            if (set == Labels[HeaderField.TotalTax] || set == Labels[HeaderField.Discount]) text = RateInLabel.Replace(text, string.Empty).Trim();
             foreach (var variant in LineItemTableDetector.HeaderVariants(text))
                 if (set.Contains(variant)) return true;
             return false;
@@ -282,7 +327,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
             // A label is often followed by a separator of its own (":" or "#").
             while (words.Count > 0 && words[0].Text.Trim(':', '#', '.', '-').Length == 0) words = words.Skip(1).ToList();
             if (words.Count == 0) return null;
-            if (field is HeaderField.SubTotal or HeaderField.TotalTax or HeaderField.TotalAmount) return FitAmount(words, line);
+            if (IsTotal(field)) return FitAmount(words, line);
 
             for (int take = 1; take <= words.Count; take++)
             {
@@ -315,6 +360,9 @@ namespace DocumentExtraction.Pdf.AutoDetect
             bool ownWord = words.Count > 1 && CurrencyWord.IsMatch(words[0].Text);
             var number = words[ownWord ? 1 : 0];
             string text = ((ownWord ? words[0].Text + " " : "") + number.Text).TrimStart(':', '#').Trim();
+            if (text.StartsWith("$-", StringComparison.Ordinal)) text = "-$" + text[2..];
+            if (line.WholeAmounts && EastAsianText.WholeAmount(ownWord ? number.Text : text) is { } whole)
+                return (whole, RectangleF.FromLTRB(number.X - 1f, line.Y - 1f, number.Right + 1f, line.Top + 1f));
             var match = Amount.Match(text);
             if (!match.Success) return null;
             string symbol = !ownWord && match.Groups["currency"].Value == "$" ? "$" : "";
@@ -326,6 +374,8 @@ namespace DocumentExtraction.Pdf.AutoDetect
         private static string? DateValue(FieldSpec spec, List<LineItemTableDetector.Cell> run, string text)
         {
             if (!DateStart.IsMatch(run[0].Text.TrimStart(':', '#', '.', '-', ' '))) return null;
+            // 2026年10月14日, 令和8年10月14日.
+            if (DateTimeHelper.JapaneseDate(text) is { } japanese) return japanese;
             // First: the pattern below would take "26-04-03" out of "2026-04-03", which reads as 26 April 2003.
             if (YearFirstDate.Match(text) is { Success: true } y) return $"{y.Groups[1].Value}-{y.Groups[2].Value}-{y.Groups[3].Value}";
             if (spec.Validate(text) is { IsAccepted: true } m && m.ExtractedValue.Length >= 6) return m.ExtractedValue;

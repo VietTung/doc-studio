@@ -1,5 +1,7 @@
+using System.Text.Json.Serialization;
 using DocumentExtraction.Domain.Entities;
 using DocumentExtraction.Domain.Mapping;
+using TaxSubtotal = DocumentExtraction.Domain.Documents.TaxSubtotal;
 using DocumentExtraction.Domain.Shared.Helpers;
 using DocumentExtraction.Domain.Shared.Utilities.Library;
 
@@ -49,6 +51,9 @@ namespace DocumentExtraction.Domain.DataTransfer
         /// <summary>The page the invoice starts on (0-based).</summary>
         public int PageIndex { get; set; }
         public List<ExtractedLineItem> LineItems { get; set; } = new();
+        /// <summary>The tax per rate as printed under the lines; null when there is none, or the country has one rate.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<TaxSubtotal>? TaxSubtotals { get; set; }
 
         /// <summary>
         /// Classifies every line from the relationships between its own printed figures (<see cref="ExtractedLineItem.ClassifyByFigures"/>):
@@ -67,19 +72,28 @@ namespace DocumentExtraction.Domain.DataTransfer
 
         /// <summary>
         /// What the lines leave open, read from the printed header totals (the invoice total and the GST total), when the
-        /// lines are all priced and undiscounted and nothing else is on the invoice (no freight, no total discount):
+        /// lines are all priced and nothing else is on the invoice (no total discount; known freight is taken off the totals first):
         /// <list type="bullet">
         /// <item>WET lines whose own figures don't tell: WET is added on top when total ≈ goods with WET + GST on them
         /// (or GST ≈ 10% of that), already in the price when it matches with the prices as they are, else undecided.</item>
         /// <item>No line has a tax cell (GST printed only in the header): every line is taxed when
         /// the GST total ≈ 10% of the goods (the processors' <c>ApplyTaxToAllLineItems</c> rule, with WET counted).</item>
         /// </list>
+        /// With a total discount only <see cref="ClassifyDiscountedGoods"/> applies.
         /// </summary>
         private void ClassifyByHeaderTotals(double gstRate, double specialTaxRate)
         {
-            if (LineItems.Count == 0 || TotalAmount <= 0 || FreightTaxExclusive != 0 || FreightTaxInclusive != 0 || TotalDiscount != 0) return;
+            if (LineItems.Count == 0 || TotalAmount <= 0) return;
+            // Freight counts only when both its figures are known: without the tax on it the rest can't be told.
+            if ((FreightTaxExclusive != 0 || FreightTaxInclusive != 0) && !(FreightTaxExclusive > 0 && FreightTaxInclusive >= FreightTaxExclusive)) return;
+            double linesAmount = TotalAmount - FreightTaxInclusive, linesTax = TotalTax - (FreightTaxInclusive - FreightTaxExclusive);
             if (LineItems.Any(l => !(l.Quantity > 0 && l.UnitPriceTaxExclusive > 0))) return;
             static bool Near(double actual, double expected) => Math.Abs(actual - expected) <= Math.Max(0.05, 0.005 * Math.Abs(expected));
+            if (TotalDiscount != 0)
+            {
+                ClassifyDiscountedGoods(linesTax, gstRate, Near);
+                return;
+            }
             // A line's net goods: its discount taken as it sits on the line (ReadDiscountKind; 2026-10-18, discounted lines
             // used to be skipped, so their summary-only GST / WET was never found).
             static double Net(ExtractedLineItem l)
@@ -104,7 +118,7 @@ namespace DocumentExtraction.Domain.DataTransfer
                 }
                 return (goods, gst);
             }
-            bool Fits((double Goods, double Gst) s) => Near(TotalAmount, s.Goods + s.Gst) || (TotalTax > 0 && s.Gst > 0 && Near(TotalTax, s.Gst));
+            bool Fits((double Goods, double Gst) s) => Near(linesAmount, s.Goods + s.Gst) || (linesTax > 0 && s.Gst > 0 && Near(linesTax, s.Gst));
 
             if (LineItems.Any(l => l.HasSpecialTax == true && l.SpecialTaxInPrice == null))
             {
@@ -119,17 +133,30 @@ namespace DocumentExtraction.Domain.DataTransfer
             if (LineItems.All(l => l.HasSpecialTax == null) && LineItems.All(l => l.HasTax != false))
             {
                 double net = LineItems.Sum(Net);
-                bool allWet = Near(TotalAmount, net * (1 + specialTaxRate) * (1 + gstRate));
-                bool noWet = Near(TotalAmount, net * (1 + gstRate)) || Near(TotalAmount, net);
+                bool allWet = Near(linesAmount, net * (1 + specialTaxRate) * (1 + gstRate));
+                bool noWet = Near(linesAmount, net * (1 + gstRate)) || Near(linesAmount, net);
                 if (allWet && !noWet)
                     foreach (var l in LineItems) { l.HasSpecialTax = true; l.SpecialTaxInPrice = false; l.HasTax ??= true; }
             }
 
-            if (allTaxUnknown && TotalTax > 0 && LineItems.All(l => l.HasTax == null))
+            if (allTaxUnknown && linesTax > 0 && LineItems.All(l => l.HasTax == null))
             {
                 var taxed = Sum(false, true);
-                if (Near(TotalTax, taxed.Gst)) foreach (var l in LineItems) l.HasTax = true;
+                if (Near(linesTax, taxed.Gst)) foreach (var l in LineItems) l.HasTax = true;
             }
+        }
+
+        /// <summary>
+        /// A discount given only in the summary, on lines without a tax cell or WET: every line is taxed when the GST total
+        /// is that on the goods less the discount. When it is closer to that on the full goods (the discount came off after
+        /// it) the lines stay open, and processing reads the summary.
+        /// </summary>
+        private void ClassifyDiscountedGoods(double linesTax, double gstRate, Func<double, double, bool> near)
+        {
+            if (linesTax <= 0 || LineItems.Any(l => l.HasTax != null || l.HasSpecialTax == true || l.Discount != 0)) return;
+            double full = gstRate * LineItems.Sum(l => l.Quantity * l.UnitPriceTaxExclusive), net = full - gstRate * Math.Abs(TotalDiscount);
+            if (net > 0 && near(linesTax, net) && Math.Abs(linesTax - net) < Math.Abs(linesTax - full))
+                foreach (var l in LineItems) l.HasTax = true;
         }
 
         /// <summary>How the lines' special-tax (WET) flags go to the core processors.</summary>
@@ -189,6 +216,7 @@ namespace DocumentExtraction.Domain.DataTransfer
                 DecimalPointSubtotal = DecimalPointSubtotal ?? 2,
                 DecimalPointTax = DecimalPointTax ?? 3,
                 IsTaxInclusive = IsTaxInclusive,
+                PrintedTaxSubtotals = TaxSubtotals,
                 IsLineItemUnitPriceSpecialTaxInclusive = !asRead && SpecialTaxMode == SpecialTaxHandover.Both ? IsLineItemUnitPriceSpecialTaxInclusive : null,
             };
             invoice.FreightTaxType = invoice.GetTaxType(Money.FromDouble(FreightTaxExclusive), Money.FromDouble(FreightTaxInclusive));
@@ -239,6 +267,8 @@ namespace DocumentExtraction.Domain.DataTransfer
         public string? LineTotalText { get; set; }
         /// <summary><see cref="LineTotalText"/> as a number; null when it was not read.</summary>
         public double? PrintedLineTotal { get; set; }
+        /// <summary>The page prints an amount for the line and no quantity or price: <see cref="Quantity"/> 1 and the unit price are not printed.</summary>
+        public bool AmountOnly { get; set; }
 
         /// <summary>
         /// How the discount sits on the line (2026-10-18; a 5% discount was once applied as $5).
@@ -302,6 +332,9 @@ namespace DocumentExtraction.Domain.DataTransfer
 
         /// <summary>true taxed, false GST-free, null unknown (no tax column, or an empty cell): the processors infer.</summary>
         public bool? HasTax { get; set; }
+        /// <summary>The tax rate the line prints, by figure or by a mark of its country ("ZR"); null when it says nothing.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? TaxRatePercent { get; set; }
         /// <summary>true special tax (WET), false none, null unknown (no column, an empty cell): tri-state like <see cref="HasTax"/>.</summary>
         public bool? HasSpecialTax { get; set; }
         /// <summary>The special-tax amount printed on the line (WET for AU), when there was one.</summary>
@@ -443,6 +476,7 @@ namespace DocumentExtraction.Domain.DataTransfer
             UnitPrice = Money.FromDouble(UnitPriceTaxExclusive),
             UnitOfMeasure = UnitOfMeasure,
             HasTax = HasTax,
+            TaxRatePercent = Money.FromDouble(TaxRatePercent),
             // Not handed over: processing doesn't get WET for this line; a flag extraction read stays unknown (null) rather
             // than a "no WET" the page never said.
             HasSpecialTax = withSpecialTax ? HasSpecialTax : HasSpecialTax == false ? false : (bool?)null,
@@ -458,8 +492,9 @@ namespace DocumentExtraction.Domain.DataTransfer
             LineTotalTaxExclusive = Money.FromDouble(LineTotalTaxExclusive),
             LineTotalTaxInclusive = Money.FromDouble(LineTotalTaxInclusive),
             Indicators = Indicators(),
-            Printed = new PrintedLine(Money.Printed(Quantity) ?? 0, Money.Printed(UnitPriceTaxExclusive != 0 ? UnitPriceTaxExclusive : UnitPriceTaxInclusive) ?? 0,
-                Money.Printed(PrintedLineTotal), !string.IsNullOrWhiteSpace(DiscountText), DiscountKindUnknown),
+            Printed = new PrintedLine(AmountOnly ? 0 : Money.Printed(Quantity) ?? 0,
+                AmountOnly ? 0 : Money.Printed(UnitPriceTaxExclusive != 0 ? UnitPriceTaxExclusive : UnitPriceTaxInclusive) ?? 0,
+                Money.Printed(PrintedLineTotal), !string.IsNullOrWhiteSpace(DiscountText), DiscountKindUnknown, AmountOnly),
         };
 
         /// <summary>

@@ -6,7 +6,7 @@
     "TaxExclusiveCalculateQuantity",
     "TaxExclusiveCalculateUnitPrice"
   ],
-  "country": "UNIVERSAL",
+  "country": "UK",
   "docType": "Invoice",
   "confidence": 1,
   "rounding": 0,

@@ -2,7 +2,7 @@
 
 A stateless, deterministic **PDF invoice extraction and tax-reconciliation engine** built with **.NET 10**, **PdfOxide** (native Rust PDF parser), and a **React 19** interactive visual studio.
 
-Upload any text-based PDF invoice - or try the built-in synthetic samples - to run zero-shot table detection, inspect colour-coded coordinate bounding boxes directly on the PDF, draw custom regions on the fly, and reconcile line items across **Tax-Exclusive** and **Tax-Inclusive** accounting modes with full confidence breakdowns.
+Upload any text-based PDF invoice or statement, or several of them in one file - or try the built-in synthetic samples - to split the file into its documents, run zero-shot table detection, inspect colour-coded coordinate bounding boxes directly on the PDF, draw custom regions on the fly, and reconcile line items across **Tax-Exclusive** and **Tax-Inclusive** accounting modes with full confidence breakdowns.
 
 > **Privacy & Stateless Design:** Everything runs strictly in memory. Uploaded PDFs are validated, parsed in a bounded ephemeral cache (disposed automatically after 5 minutes), and never written to disk, databases, or cloud storage.
 
@@ -35,23 +35,26 @@ flowchart TD
     subgraph Phase1 ["1. Extraction Phase - DocumentExtraction.Pdf"]
         direction TB
         E1["PdfOxide native word-box & layout geometry extraction"]
-        E2["Zero-shot LineItemTableDetector (two-line headers, ColumnAssigner, value vetoes)"]
+        E0["AttachmentSegmenter: where each document in the file starts and ends"]
+        E2["Zero-shot table detection: horizontal, transposed, service lines, statement entries"]
         E3["HeaderFieldDetector (invoice number, date, tax ID/ABN, subtotal, tax, total)"]
         E4["Row-level arithmetic verification & ExtractionScorer (page evidence checks)"]
         E5["Interactive Region Slicer (click-and-drag custom box extraction in UI)"]
         
-        E1 ~~~ E2 ~~~ E3 ~~~ E4 ~~~ E5
+        E1 ~~~ E0 ~~~ E2 ~~~ E3 ~~~ E4 ~~~ E5
     end
 
     Phase1 -->|"ExtractedInvoice<br/>(normalized lines + tri-state HasTax / HasSpecialTax flags)"| Phase2
 
     subgraph Phase2 ["2. Processing Phase - DocumentExtraction.Processing"]
         direction TB
-        P1["Auto-reconciliation across 6 core tax strategies (or user-defined scenarios)"]
+        P1["Auto-reconciliation with the country's tax strategies (or user-defined scenarios)"]
         P2["TaxExclusive vs TaxInclusive line recalculation, discount & special-tax handling"]
         P3["InvoiceConfidence 100-point breakdown (Line Items 40% / Tax 40% / Rounding 20%)"]
         
-        P1 ~~~ P2 ~~~ P3
+        P4["StatementReconciler: opening balance + entries = closing balance, running balances, aging"]
+
+        P1 ~~~ P2 ~~~ P3 ~~~ P4
     end
 ```
 
@@ -67,8 +70,19 @@ Document types are modelled in `DocumentExtraction.Domain/DataTransfer/DocumentT
 | --- | --- | --- |
 | **Invoice** | Supported | Primary pipeline target - single-page and multi-page tax invoices with line-item tables, discounts, freight, and GST/VAT/special-tax columns. |
 | **Credit Note** | Supported | Recognised by its printed title ("Credit Note", "Adjustment Note", "Credit Memo", ...) or a negative total. Lines, tax and total are returned as positive figures whether they were printed negative or positive; the subtotal keeps its printed sign. |
-| **Statement** | Out of Scope (TBD) | A page titled "Statement" is labelled as one, but there is no statement-specific extraction or balance check yet. |
-| **Unknown** | Ignored | Non-invoice attachments fail the table/header gates cleanly without fabricating line items. |
+| **Service / Utility Bill** | Supported | An invoice whose lines are hours, visits or usage, in columns or inside the description ("12 hrs @ $45.00/hr"). Lines that print only an amount are read too, with a lower confidence because there is nothing to multiply. |
+| **Statement** | Supported | Entries, opening and closing balance, running balances and aging, checked against each other. |
+| **Unknown** | Review or Ignored | A document without a title goes to review. Pages without a title, number, table or amounts, such as a cover letter, are ignored when the file also holds something else. |
+
+### Several Documents in One File
+
+`AttachmentSegmenter` decides for every page whether it starts a new document, from document numbers, "Page 1 of N", tax IDs, titles and closing totals. Each document is then read, checked and decided on separately. A boundary that is not clear sends the document to review; pages are never merged silently.
+
+Current limits:
+
+- Two documents on the same page are not separated.
+- A page without text, including a blank back page, counts as a scan and goes to review.
+- A transposed table (field names down the left, one column per item) is read only when its quantities, prices and totals multiply out.
 
 ---
 
@@ -118,7 +132,7 @@ Tax                  = (LineTotal (Inc) - LineTotal (Exc)) * (1 - Discount%)
 
 ### The 6 Core Auto-Reconciliation Strategies
 
-In **Auto** mode, `InvoiceProcessor` tries up to 6 core strategies. Of those that reconcile within the rounding tolerance (`|rounding| < 1.00`), it selects the one that agrees best with the printed figures (tax, subtotal, tax basis, and the printed quantities and prices). On a tie, the earlier one in this table wins:
+In **Auto** mode, `InvoiceProcessor` tries up to 6 core strategies, and `TaxByRate` before them in Singapore and Japan (see below). Of those that reconcile within the rounding tolerance (`|rounding| < 1.00`), it selects the one that agrees best with the printed figures (tax, subtotal, tax basis, and the printed quantities and prices). On a tie, the earlier one in this table wins:
 
 | Strategy | Tax Basis | Source of Truth | Recalculated Field |
 | --- | --- | --- | --- |
@@ -129,7 +143,22 @@ In **Auto** mode, `InvoiceProcessor` tries up to 6 core strategies. Of those tha
 | `TaxExclusiveCalculateUnitPrice` | Exclusive | `Quantity` & `LineTotal` | `UnitPrice` |
 | `TaxInclusiveCalculateUnitPrice` | Inclusive | `Quantity` & `LineTotal` | `UnitPrice` |
 
-**Country and tax rate:** the requested rate is the one used. Without one, the country's standard rate applies. A country the engine has no rate for is processed as `UNIVERSAL` and needs an explicit rate; leaving it out, or sending one outside 0-100, returns `400 Bad Request`. One rate applies to the whole document, so invoices mixing two non-zero rates are not supported yet.
+### Countries and Tax Rates
+
+Each country is a *region pack* in `DocumentExtraction.Regions`: its tax rates with their dates, currency, tax number, allowed rounding, strategies and, where needed, the words its documents use. Packs hold data only.
+
+- **Country:** the one in the request is used. `/api/v1/documents/extract` without one finds it per document from a tax number, the currency or the language. When nothing tells, no country is assumed: the rate is taken from the printed tax, and a date that can be read in two ways sends the document to review.
+- **Rate:** the one in the request, else the country's standard rate **on the document's date** (Singapore: 7%, 8% from 2023, 9% from 2024). A country without a pack needs an explicit rate; leaving it out, or sending one outside 0-100, returns `400 Bad Request`.
+- **Several rates on one invoice** (`TaxByRate`): each line goes to its rate, by the percentage or mark it prints (`8%`, `※`, `ZR`). The tax is worked out with and without tax in the prices and with every rounding the country allows, and has to match the printed tax, total and each rate **exactly**.
+
+| Pack | Covers |
+| --- | --- |
+| Australia | 10% GST, 29% WET, ABN check |
+| Singapore | Dated 7% / 8% / 9% GST, zero-rated and exempt lines, rounding to five cents |
+| Japan | 10% and 8% on one invoice, tax rounded up, down or to the nearest yen per rate, T-number check, Japanese labels and dates |
+| New Zealand, United Kingdom, United States, Germany, Vietnam, Norway | Rates only, **not checked with the tax office** (marked `*` in the studio) |
+
+Singapore and Japan were tested on synthetic documents only.
 
 Additional specialized processors (`TaxExclusiveNoSubtotal`, `TaxInclusiveNoSubtotal`, and `TaxExclusiveForLiquorUsingBasePrice`) are also available in the UI's **Custom Scenarios** comparator along with configurable per-strategy parameters.
 
@@ -184,16 +213,22 @@ In auto-processed runs, an invoice must satisfy `AcceptedConfidence` (default `1
 
 ### Acceptance (`AcceptanceGate`)
 
-`/api/v1/documents/extract` accepts an invoice or credit note only when **all** of these hold; otherwise it goes to `ManualReview` with the reasons:
+The pipeline behind the studio and `/api/v1/documents/extract` accepts an invoice or credit note only when **all** of these hold; otherwise it goes to `ManualReview` with the reasons:
 
 1. A strategy reconciled it with a rounding under `1.00`.
 2. Processing confidence is at least `0.80`.
 3. The total printed on the page was read, and the reconciled total equals it. A total that could not be read is a failure, not an agreement.
-4. No line item seen on the page is missing.
-5. Every line agrees with the quantity, price and total printed on it. One wrong line is enough to send the document to review.
-6. A title says what the document is.
+4. The reconciled tax equals the printed tax to within 5 cents, when a tax was read.
+5. No line item seen on the page is missing.
+6. Every line agrees with the quantity, price and total printed on it. One wrong line is enough to send the document to review.
+7. A title says what the document is.
+8. The pages tell clearly where the document starts and ends.
+9. In a country with several rates, every printed rate applied on the document's date, and the tax printed for each follows from the lines.
+10. Without a known country, the date can be read in one way only.
 
-Statements always go to review for now: their entries are not read yet. The studio UI does not show this decision yet.
+A statement is accepted when its entries lead from the opening to the closing balance and nothing printed on it (running balances, aging) contradicts that. Its confidence is 40% entries read, 40% balance, 20% running balances and aging.
+
+The studio lists the documents of a file with their decisions; the **Decision** tab shows every check behind one.
 
 ---
 
@@ -226,9 +261,10 @@ The solution is `DocumentExtraction.sln`. Each project's namespaces start with t
 | Path | Contents |
 | --- | --- |
 | `src/DocumentExtraction.Domain` | Entities, DTOs, column and keyword mapping, tax indicators, shared helpers. No dependency on the other projects. |
+| `src/DocumentExtraction.Regions` | The region packs, and which one a text points to. |
 | `src/DocumentExtraction.Pdf` | PDF reading (`PdfOxide`), table and header detection, template engine, extraction scoring. |
 | `src/DocumentExtraction.Processing` | Tax strategies, `InvoiceProcessor`, `InvoiceConfidence`. Strategies are listed by name in `LogicClassResolver`; a new one must be added there. |
-| `src/DocumentExtraction.Pipeline` | `DocumentPipeline`: extract, reconcile, then `AcceptanceGate`. Any host can call it; it does not depend on the server. |
+| `src/DocumentExtraction.Pipeline` | `DocumentPipeline`: split the file, then extract, reconcile and run `AcceptanceGate` for each document. Any host can call it; it does not depend on the server. |
 | `src/DocumentExtraction.Server` | ASP.NET Core API; also serves the built client. |
 | `src/document-extraction-client` | React studio and its embeddable component. |
 | `tests/DocumentExtraction.Tests` | API, registry, golden regression and evaluation tests, and the generator for the sample PDFs. |
@@ -244,11 +280,12 @@ All `/api/v1/*` and `/api/demo/*` routes are rate-limited (`429 Too Many Request
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Liveness check (`{ "status": "ok", "service": "invoice-extraction-demo" }`). |
-| `POST` | `/api/v1/documents/extract` | One call from a PDF to a decision per document: the printed figures with their positions, the reconciled figures, and `Accepted` or `ManualReview` with the checks behind it. |
+| `POST` | `/api/v1/documents/extract` | One call from a PDF to a decision per document: the printed figures with their positions, the reconciled figures, and `Accepted`, `ManualReview` or `Ignored` with the checks behind it. |
 | `POST` | `/api/demo/auto-detect` | Runs zero-shot table & header detection; returns bounding boxes, column grades, and `DetectionConfidence`. |
-| `POST` | `/api/demo/auto-extract` | Runs full extraction (engine + detector fallback); returns structured invoices, `ExtractionScore`, and `ExtractedInvoice` JSON. |
+| `POST` | `/api/demo/auto-extract` | Runs full extraction (engine + detector fallback) on one document: the pages `startPage` to `endPage`, or the first document when left out; returns structured invoices, `ExtractionScore`, and `ExtractedInvoice` JSON. |
 | `POST` | `/api/demo/extract-region` | Extracts raw text inside a user-drawn PDF rectangle (PDF point coordinates). |
-| `POST` | `/api/demo/process` | Reconciles extracted invoice JSON via Auto (6 core strategies) or custom scenario list; returns `InvoiceConfidence` breakdown. |
+| `POST` | `/api/demo/process` | Reconciles extracted invoice JSON via Auto (the country's strategies) or custom scenario list; returns `InvoiceConfidence` breakdown. |
+| `GET` | `/api/demo/regions` | Lists the countries with their currency and today's rates. |
 | `GET` | `/api/demo/core-logics` | Lists all available core reconciliation strategy class names. |
 | `GET` | `/api/demo/core-logics/{className}/parameters` | Returns accepted optional parameters and defaults for a specific core strategy. |
 
@@ -267,7 +304,7 @@ dotnet test DocumentExtraction.sln
 
 The golden tests compare results with the JSON files in `tests/DocumentExtraction.Tests/Golden/Snapshots`. After an intended change, set the environment variable `UPDATE_GOLDEN=1`, run the tests once to rewrite the files, and review the differences before committing.
 
-The evaluation tests (`tests/DocumentExtraction.Tests/Evaluation`) run whole synthetic PDFs against known right answers and report how many are accepted, how many would be **accepted wrongly**, and which fields are right by country and layout. The report is the snapshot `evaluation/synthetic.json`. It includes documents the engine cannot read yet, such as cover pages, transposed tables and German number formats, so not every case is expected to pass. A wrong accept without a listed cause fails the tests.
+The evaluation tests (`tests/DocumentExtraction.Tests/Evaluation`) run whole synthetic PDFs against known right answers and report how many are accepted, how many would be **accepted wrongly**, and which fields are right by country and layout. The report is the snapshot `evaluation/synthetic.json`. It includes documents the engine cannot read yet, such as scans and German number formats, so not every case is expected to pass. A wrong accept without a listed cause fails the tests.
 
 Real documents can be measured the same way without adding them to the repository: see `PrivateCorpus` in `EvaluationTests.cs`.
 

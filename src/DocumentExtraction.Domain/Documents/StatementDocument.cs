@@ -18,7 +18,7 @@ namespace DocumentExtraction.Domain.Documents
         Extracted<decimal>? RunningBalance,
         string? Reference = null);
 
-    /// <summary>A statement of account. Its entries are not read yet, so one always goes to review.</summary>
+    /// <summary>A statement of account.</summary>
     public sealed record StatementDocument : ExtractedDocument
     {
         public string? AccountNumber { get; init; }

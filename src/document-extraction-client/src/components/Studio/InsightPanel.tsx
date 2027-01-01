@@ -10,7 +10,8 @@ import {
 import { useDemoStore } from "../../stores/useDemoStore";
 import AutoDetectionPanel from "../AutoDetect/AutoDetectionPanel";
 import { runAutoDetect, runAutoExtract } from "./actions";
-import { fieldRows, lineFieldRows, selectedRun, type CheckState, type FieldRow, type LineFieldRow } from "./derive";
+import { fieldRows, isInvoiceLike, lineFieldRows, selectedDocument, selectedRun, type CheckState, type FieldRow, type LineFieldRow } from "./derive";
+import { DecisionPanel, StatementPanel } from "./DocumentDetails";
 import ReconciliationPanel from "./ReconciliationPanel";
 import { ScoreCell } from "./ScoreBreakdowns";
 import { InvoiceResult, prettyJson } from "./shared";
@@ -98,12 +99,16 @@ const JsonTab: React.FC = () => {
   const d = useDemoStore((s) => s.detection);
   const x = useDemoStore((s) => s.extraction);
   const r = useDemoStore((s) => s.reconciliation);
+  const documents = useDemoStore((s) => s.documents);
+  const doc = selectedDocument(documents);
 
   const options = [
     ...(d.detection ? [{ value: "detection", label: "Detection", json: JSON.stringify(d.detection) }] : []),
     ...(d.template ? [{ value: "template", label: "Generated Template", json: JSON.stringify(d.template) }] : []),
     ...(x.json.trim() ? [{ value: "extraction", label: "Extraction Envelope", json: x.json }] : []),
     ...(r.result ? [{ value: "reconciliation", label: "Reconciliation", json: JSON.stringify(r.result) }] : []),
+    ...(doc ? [{ value: "document", label: "Document", json: JSON.stringify(doc.result) }] : []),
+    ...(documents.bundle ? [{ value: "bundle", label: "Whole File", json: JSON.stringify(documents.bundle) }] : []),
   ];
 
   const [which, setWhich] = useState(options[0]?.value ?? "detection");
@@ -135,6 +140,7 @@ const InsightPanel: React.FC = () => {
   const d = useDemoStore((s) => s.detection);
   const x = useDemoStore((s) => s.extraction);
   const r = useDemoStore((s) => s.reconciliation);
+  const doc = selectedDocument(useDemoStore((s) => s.documents));
 
   const [manualTab, setManualTab] = useState<{ stage: string; tab: string }>({ stage, tab: "boundaries" });
   const defaultTabForStage = stage === "reconciliation" ? "reconcile" : "boundaries";
@@ -149,10 +155,41 @@ const InsightPanel: React.FC = () => {
   const summaryRows = fieldRows(activeDetection, extractedInvoice, processedInvoice);
   const columnRows = lineFieldRows(activeDetection, extractedInvoice);
 
+  const decisionTab = doc && { key: "decision", label: "Decision", children: <DecisionPanel doc={doc} /> };
+  const jsonTab = {
+    key: "json",
+    label: "JSON",
+    children: (
+      <div className="pb-4">
+        <JsonTab />
+      </div>
+    ),
+  };
+
+  // A statement, a scan or other pages: nothing to map or to tax.
+  if (doc && !isInvoiceLike(doc)) {
+    const document = doc.result.document;
+    const items = [
+      ...(document?.type === "statement"
+        ? [{ key: "statement", label: "Statement", children: <StatementPanel statement={document} check={doc.result.statement} /> }]
+        : []),
+      decisionTab!,
+      jsonTab,
+    ];
+    return (
+      <Tabs
+        className="px-3 h-full"
+        activeKey={items.some((i) => i.key === activeTab) ? activeTab : items[0].key}
+        onChange={setTab}
+        items={items}
+      />
+    );
+  }
+
   return (
     <Tabs
       className="px-3 h-full"
-      activeKey={activeTab}
+      activeKey={activeTab === "statement" || (activeTab === "decision" && !doc) ? defaultTabForStage : activeTab}
       onChange={setTab}
       items={[
         {
@@ -254,15 +291,8 @@ const InsightPanel: React.FC = () => {
               <Empty className="p-6" description="Extract an invoice first to compare detected vs reconciled fields" />
             ),
         },
-        {
-          key: "json",
-          label: "JSON",
-          children: (
-            <div className="pb-4">
-              <JsonTab />
-            </div>
-          ),
-        },
+        ...(decisionTab ? [decisionTab] : []),
+        jsonTab,
       ]}
     />
   );

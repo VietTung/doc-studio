@@ -10,7 +10,8 @@ namespace DocumentExtraction.Pdf.Template
     /// a percentage ("5.00%", "Disc %") from an amount ("$5.00"); the bare number alone lost that (2026-10-18).
     /// <paramref name="LineTotal"/>: the printed line total (the engine recomputes its own), which tells whether the discount
     /// is taken off the price or already in it ("Landed Unit Cost" after discount).
+    /// <paramref name="AmountOnly"/>: the line prints an amount and no quantity or price.
     /// </summary>
     public sealed record LineTaxCells(string? Tax, string? SpecialTax, string? SpecialTaxKeyword, string? LineTotalInclusive = null,
-        string? Discount = null, string? DiscountKeyword = null, string? LineTotal = null);
+        string? Discount = null, string? DiscountKeyword = null, string? LineTotal = null, bool AmountOnly = false);
 }

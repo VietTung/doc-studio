@@ -5,7 +5,9 @@ using DocumentExtraction.Domain.Documents;
 using DocumentExtraction.Pdf.Abstractions;
 using DocumentExtraction.Pdf.AutoDetect;
 using DocumentExtraction.Pipeline;
+using DocumentExtraction.Regions;
 using DocumentExtraction.Server.Controllers;
+using DocumentExtraction.Server.Models;
 using Microsoft.AspNetCore.Mvc.Testing;
 using static DocumentExtraction.Tests.SampleInvoiceGenerator;
 
@@ -44,7 +46,7 @@ namespace DocumentExtraction.Tests
             {
                 Assert.That(result.Decision, Is.EqualTo(GateDecision.Accepted));
                 Assert.That(result.Failures, Is.Empty);
-                Assert.That(result.Trace.Select(t => t.Step), Is.EqualTo(new[] { "Extraction", "Reconciled", "Confidence", "PageTotal", "LineCount", "LineFigures", "KnownKind" }));
+                Assert.That(result.Trace.Select(t => t.Step), Is.EqualTo(new[] { "Extraction", "Reconciled", "Confidence", "PageTotal", "PageTax", "LineCount", "LineFigures", "KnownKind" }));
                 Assert.That(document.Kind, Is.EqualTo(DocumentKind.Invoice));
                 Assert.That(document.Pages, Is.EqualTo(new PageRange(1, 1)));
                 Assert.That(document.Number!.Value, Is.EqualTo("SAMPLE-0001"));
@@ -88,6 +90,45 @@ namespace DocumentExtraction.Tests
             Assert.That(result.Document, Is.InstanceOf<StatementDocument>());
             Assert.That(result.Reconciliation, Is.Null);
             Assert.That(result.Failures.Single().Check, Is.EqualTo(AcceptanceCheck.StatementBalance));
+        }
+
+        /// <summary>The studio's list of countries is the registry's.</summary>
+        [Test]
+        public async Task RegionsOfTheStudio()
+        {
+            var regions = (await _client.GetFromJsonAsync<List<DemoRegion>>("/api/demo/regions", JsonOpts))!;
+            Assert.That(regions.Select(r => r.Code), Is.EqualTo(RegionPackRegistry.Countries.Select(p => p.Code)));
+            Assert.That(regions.Single(r => r.Code == "JP").Rates, Is.EqualTo(new[] { 10m, 8m, 0m }));
+        }
+
+        /// <summary>The studio reads and reconciles in two calls and sends the country only: the rate follows the invoice's date.</summary>
+        [TestCase("SG", 13.20, 178.20)]
+        [TestCase("JP", 204, 2452)]
+        public async Task StudioTakesTheRateOfTheDate(string country, decimal tax, decimal total)
+        {
+            var pdf = country == "SG"
+                ? RegionDocuments.Singapore(new(2023, 6, 1), new RegionDocuments.Line[] { new("Sample Product A", 10, 10, 100), new("Sample Product B", 5, 13, 65) },
+                    new[] { ("Sub Total:", "165.00"), ("GST:", "13.20"), ("Total Amount:", "178.20") })
+                : RegionDocuments.Japan(new RegionDocuments.Line[] { new("サンプル洗剤", 5, 247, 1235), new("サンプル茶", 1, 1013, 1013, "※") },
+                    new[] { ("小計", "¥2,248"), ("10%対象 ¥1,235 消費税", "¥123"), ("8%対象 ¥1,013 消費税", "¥81"), ("合計", "¥2,452") });
+            var extracted = await (await _client.PostAsJsonAsync("/api/demo/auto-extract", new DemoAutoExtractRequest { File = Convert.ToBase64String(pdf), Country = country }))
+                .Content.ReadFromJsonAsync<DemoAutoExtractResponse>(JsonOpts);
+            var processed = await (await _client.PostAsJsonAsync("/api/demo/process", new DemoProcessRequest { InvoiceJson = extracted!.ExtractionJson!, Country = country }))
+                .Content.ReadFromJsonAsync<JsonElement>();
+            var run = processed.GetProperty("invoices")[0].GetProperty("runs")[0];
+            Assert.That(run.GetProperty("selectedCoreLogic").GetString(), Is.EqualTo("TaxByRate"), run.GetProperty("log").GetString());
+            Assert.That(run.GetProperty("invoice").GetProperty("totalTax").GetDecimal(), Is.EqualTo(tax));
+            Assert.That(run.GetProperty("invoice").GetProperty("totalAmount").GetDecimal(), Is.EqualTo(total));
+        }
+
+        /// <summary>Without a country each document is read as its own.</summary>
+        [Test]
+        public async Task WithoutACountryTheDocumentSaysIt()
+        {
+            var response = await _client.PostAsJsonAsync("/api/v1/documents/extract", new ExtractDocumentRequest { File = Convert.ToBase64String(TaxExclusiveSample()) });
+            var bundle = (await response.Content.ReadFromJsonAsync<DocumentBundle>(JsonOpts))!;
+            Assert.That(bundle.Segments.Single().DetectedRegionCode, Is.EqualTo("AUS"));
+            Assert.That(bundle.Results.Single().Decision, Is.EqualTo(GateDecision.Accepted));
         }
 
         [TestCase("bm90IGEgcGRm", "AUS", null)] // "not a pdf"

@@ -1,12 +1,17 @@
 import type {
   AutoDetectDetection,
   DemoRunResult,
+  DocumentPipelineResult,
+  DocumentSegment,
+  GateDecision,
+  PageRange,
   Invoice,
   LineItem,
 } from "../../types/demo";
 import type {
   DemoStage,
   DetectionState,
+  DocumentsState,
   ExtractionState,
   PdfSessionFile,
   ReconciliationState,
@@ -24,6 +29,85 @@ export interface StageSummary {
   metrics: { label: string; value: string; tone?: "good" | "warn" | "bad" }[];
   flowsOn?: string;
   elapsedMs?: number | null;
+}
+
+export interface SelectedDocument {
+  segment: DocumentSegment;
+  result: DocumentPipelineResult;
+}
+
+export const DECISIONS: Record<GateDecision, { color: string; text: string }> = {
+  Accepted: { color: "success", text: "Accepted" },
+  AcceptedNeedsConfirmation: { color: "gold", text: "Accepted, to confirm" },
+  EscalateToAi: { color: "purple", text: "Needs another reader" },
+  ManualReview: { color: "warning", text: "Needs review" },
+  Ignored: { color: "default", text: "Ignored" },
+};
+
+export const pagesLabel = (p: PageRange) => (p.startPage === p.endPage ? `p. ${p.startPage}` : `pp. ${p.startPage}-${p.endPage}`);
+
+export function kindLabel({ segment, result }: SelectedDocument): string {
+  const kind = result.document?.kind ?? segment.predictedKind;
+  if (kind === "CreditNote") return "Credit Note";
+  if (kind !== "Unknown") return kind;
+  return result.decision === "Ignored" ? "Other Pages" : segment.isImageBased ? "Scan" : "Unknown";
+}
+
+export function selectedDocument(d: DocumentsState): SelectedDocument | null {
+  const result = d.bundle?.results[d.selected];
+  const segment = d.bundle?.segments[d.selected];
+  return result && segment ? { segment, result } : null;
+}
+
+/** Whether the invoice stages apply; statements, scans and ignored pages are shown from the bundle alone. */
+export function isInvoiceLike(doc: SelectedDocument | null): boolean {
+  if (!doc) return true;
+  if (doc.result.document) return doc.result.document.type === "transaction";
+  return doc.result.decision !== "Ignored" && !doc.segment.isImageBased && doc.segment.predictedKind !== "Statement";
+}
+
+/** Stages 2 and 3 of a document that is not an invoice. */
+function bundleStages(doc: SelectedDocument, elapsedMs: number | null): StageSummary[] {
+  const { document, statement, decision } = doc.result;
+  const decided = { label: "Decision", value: DECISIONS[decision].text, tone: decision === "Accepted" ? ("good" as const) : decision === "Ignored" ? undefined : ("warn" as const) };
+  return [
+    {
+      stage: "extraction",
+      index: 2,
+      title: "Auto-Detect & Extract",
+      caption: "Statement entries, balances and aging",
+      status: document ? "done" : decision === "Ignored" ? "wait" : "error",
+      elapsedMs,
+      metrics: [
+        { label: "Document", value: `${kindLabel(doc)}, ${pagesLabel(doc.segment.pages)}` },
+        ...(document?.type === "statement" ? [{ label: "Entries", value: String(document.entries.length) }] : []),
+      ],
+    },
+    {
+      stage: "reconciliation",
+      index: 3,
+      title: document?.type === "statement" ? "Balance Check" : "Tax Reconciliation",
+      caption: "Opening balance + entries = closing balance",
+      status: !statement ? "wait" : statement.problems.length > 0 ? "error" : "done",
+      metrics: [
+        ...(statement
+          ? [
+              {
+                label: "Difference",
+                value: money(statement.difference),
+                tone: statement.difference === 0 ? ("good" as const) : ("bad" as const),
+              },
+              {
+                label: "Confidence",
+                value: `${Math.round(statement.confidence.confidence * 100)}%`,
+                tone: statement.confidence.confidence >= 0.95 ? ("good" as const) : ("warn" as const),
+              },
+            ]
+          : []),
+        decided,
+      ],
+    },
+  ];
 }
 
 const kb = (bytes: number) =>
@@ -45,6 +129,7 @@ export function stageSummaries(
   d: DetectionState,
   x: ExtractionState,
   r: ReconciliationState,
+  docs: DocumentsState,
 ): StageSummary[] {
   const run = selectedRun(r);
   const inv = run?.run.invoice;
@@ -52,8 +137,9 @@ export function stageSummaries(
   const stale = !!r.result && r.resultInput !== x.json;
   const jsonReady = x.json.trim().length > 0 && isJson(x.json);
   const det = x.response?.detection ?? d.detection;
+  const doc = selectedDocument(docs);
 
-  return [
+  const stages: StageSummary[] = [
     {
       stage: "pdf",
       index: 1,
@@ -114,7 +200,7 @@ export function stageSummaries(
       stage: "reconciliation",
       index: 3,
       title: "Tax Reconciliation",
-      caption: r.mode === "auto" ? "Auto: 6 core tax strategies" : `${r.scenarios.length} custom scenario(s)`,
+      caption: r.mode === "auto" ? "Auto: the country's tax strategies" : `${r.scenarios.length} custom scenario(s)`,
       status: r.busy ? "running" : r.error ? "error" : stale ? "stale" : r.result ? "done" : "wait",
       elapsedMs: r.elapsedMs,
       metrics: inv
@@ -135,6 +221,8 @@ export function stageSummaries(
         : [],
     },
   ];
+  if (docs.busy) return [stages[0], { ...stages[1], status: "running", metrics: [] }, { ...stages[2], status: "wait", metrics: [] }];
+  return doc && !isInvoiceLike(doc) ? [stages[0], ...bundleStages(doc, docs.elapsedMs)] : stages;
 }
 
 export type CheckState = "pass" | "fail" | "partial" | "na";

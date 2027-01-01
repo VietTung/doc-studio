@@ -80,8 +80,8 @@ namespace DocumentExtraction.Pdf.AutoDetect
 
             foreach (var field in headerFields ?? Array.Empty<DetectedHeaderField>())
             {
-                var section = template.FindSectionByType(HeaderSections[field.Field]);
-                if (section == null) continue;
+                // Freight and a discount are applied with the totals (AutoExtraction.FillFreightAndDiscount), only when they prove it.
+                if (!HeaderSections.TryGetValue(field.Field, out var type) || template.FindSectionByType(type) is not { } section) continue;
                 section.Region = new SectionRegion(field.Region);
                 section.Text = field.Value;
                 // The region covers the value alone. With keywords set, the engine rejects a region whose text

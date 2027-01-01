@@ -9,7 +9,7 @@
     "TaxExclusiveCalculateUnitPrice",
     "TaxInclusiveCalculateUnitPrice"
   ],
-  "country": "UNIVERSAL",
+  "country": "US",
   "docType": "Invoice",
   "confidence": 1,
   "rounding": 0,

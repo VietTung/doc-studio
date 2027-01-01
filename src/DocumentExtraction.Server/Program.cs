@@ -3,10 +3,13 @@ using System.Threading.RateLimiting;
 using DocumentExtraction.Server.Services;
 using DocumentExtraction.Pdf.Configuration;
 using DocumentExtraction.Pipeline;
+using DocumentExtraction.Processing;
+using DocumentExtraction.Regions;
 
 var builder = WebApplication.CreateBuilder(args);
 
 PdfAppConfiguration.Initialize(builder.Configuration);
+LogicClassResolver.RequireKnown(RegionPackRegistry.Countries.Append(RegionPackRegistry.Universal));
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();

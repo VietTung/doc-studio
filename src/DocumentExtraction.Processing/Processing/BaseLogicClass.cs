@@ -163,20 +163,18 @@ namespace DocumentExtraction.Processing
 
         /// <summary>
         /// The rates to calculate with: the invoice's own rate when it has one, else its country's standard rate; the
-        /// special rate is always the country's.
+        /// special rate is always the country's excise (WET in Australia), and 0 where there is none.
         /// </summary>
         protected void SetTaxRates(Invoice data)
         {
-            decimal? additionalTaxRate = null;
+            // A country that is not known has no excise.
+            SpecialTaxRate = 0;
             if (data.TaxRate == null || InvoiceHelper.IsKnownCountry(data.CountryCode))
             {
-                TaxRate = InvoiceHelper.GetCountryTaxRate(data.CountryCode, out additionalTaxRate);
+                TaxRate = InvoiceHelper.GetCountryTaxRate(data.CountryCode, data.InvoiceDate, out decimal exciseRate);
+                SpecialTaxRate = exciseRate;
             }
             TaxRate = data.TaxRate ?? TaxRate;
-            if (additionalTaxRate != null)
-            {
-                SpecialTaxRate = Math.Max(additionalTaxRate.Value, 1.0m);
-            }
         }
 
         protected void SetFreightInLineItems(Invoice data, string[] keyWords)
@@ -834,7 +832,7 @@ namespace DocumentExtraction.Processing
             return data;
         }
 
-        private static void ConvertNegativeCreditNote(Invoice data)
+        protected static void ConvertNegativeCreditNote(Invoice data)
         {
             foreach (var item in data.LineItems)
             {
@@ -1035,7 +1033,7 @@ namespace DocumentExtraction.Processing
             return GetRounding(goodsFinalInclusive - totalTax, decimalPoint, MidpointRounding.AwayFromZero);
         }
 
-        private static void HandleInvoiceDiscount(Invoice data, LogHelper logger)
+        private void HandleInvoiceDiscount(Invoice data, LogHelper logger)
         {
             var invoiceDiscount = Math.Abs(data.TotalDiscount);
             var calculatedLineItemsDiscount = data.LineItems.Sum(x => x.DiscountAmount);
@@ -1063,6 +1061,11 @@ namespace DocumentExtraction.Processing
                 if (discountPercentage > 0)
                 {
                     decimal discountMultiply = 1 - (discountPercentage / 100.0m);
+                    // How far the printed tax is from this tax on the lines, without or with that on the freight.
+                    decimal Gap(decimal linesTax) => Math.Min(Math.Abs(data.TotalTax - linesTax), Math.Abs(data.TotalTax - linesTax - data.Freight * TaxRate / 100));
+                    var tax = data.LineItems.Sum(x => x.Tax);
+                    // It is the full tax: the discount came off after it, and the lines keep theirs.
+                    if (Gap(tax) <= Money.Unit(Math.Max(data.DecimalPoint - 1, 0)) && Gap(tax) < Gap(tax * discountMultiply)) discountMultiply = 1;
                     data.LineItems = data.LineItems
                         .Select(lineItem =>
                         {
@@ -1092,7 +1095,6 @@ namespace DocumentExtraction.Processing
                 data.FreightTaxType = (byte)ApplicationConstant.FEE_TAX_TYPE.EXCLUSIVE;
                 return;
             }
-            var lineTotal = GetRounding(data.LineItems.Sum(x => x.LineTotalTaxExclusive), data.DecimalPoint, MidpointRounding.AwayFromZero);
             var lineTax = GetRounding(data.LineItems.Sum(x => x.Tax), data.DecimalPoint, MidpointRounding.AwayFromZero);
             var freight = GetRounding(data.Freight, data.DecimalPoint, MidpointRounding.AwayFromZero);
 
@@ -1106,57 +1108,46 @@ namespace DocumentExtraction.Processing
             // Tolerance for rounding errors
             var tolerance = Money.Unit(data.DecimalPoint - 1);
 
-            // NoTax: when lineTax == data.TotalTax and there is freight
-            if (Math.Abs(lineTax - data.TotalTax) <= tolerance)
-            {
-                data.FreightTaxType = (byte)ApplicationConstant.FEE_TAX_TYPE.NOTAX;
-                return;
-            }
-            var freightTaxExclusive = GetRounding(freight / GetTaxMultiply(), data.DecimalPoint, MidpointRounding.AwayFromZero);
-            var freightTax = GetRounding(freight - freightTaxExclusive, data.DecimalPoint, MidpointRounding.AwayFromZero);
-            if (Math.Abs(lineTax + freightTax - data.TotalTax) <= tolerance)
-            {
-                data.FreightTaxType = (byte)ApplicationConstant.FEE_TAX_TYPE.INCLUSIVE;
-                return;
-            }
-
-
+            // The reading whose tax comes closest to the printed one. On small freight several are within the tolerance, so
+            // the first that fits is not enough; on a tie the type already known stays. None fits: the type stays as it is.
+            var printed = data.TotalTax;
+            var known = data.FreightTaxType;
+            var best = new[] { ApplicationConstant.FEE_TAX_TYPE.NOTAX, ApplicationConstant.FEE_TAX_TYPE.EXCLUSIVE, ApplicationConstant.FEE_TAX_TYPE.INCLUSIVE }
+                .Select(type => (Type: (byte)type, Gap: Math.Abs(lineTax + GetRounding(ApplyFeeTax(freight, (byte)type).tax, data.DecimalPoint, MidpointRounding.AwayFromZero) - printed)))
+                .OrderBy(x => x.Gap).ThenByDescending(x => x.Type == known)
+                .First();
+            if (best.Gap <= tolerance) data.FreightTaxType = best.Type;
         }
 
+        /// <summary>
+        /// Taxes every line when the printed tax is the tax on all of them, with or without the freight, and returns the
+        /// lines' tax. The line totals are before their discount (always a percentage by now), the tax is after it, as in the
+        /// strategies. A discount given only in the summary came off before the tax when the printed tax is closer to that
+        /// on the discounted goods, else after it. The tax on freight and on additional fees is added by
+        /// <see cref="RecalculateFreight"/> and <see cref="RecalculateAdditionalFee"/> only: returned here too, it would
+        /// count twice.
+        /// </summary>
         private decimal HandleTaxSummary(Invoice data)
         {
             var lineTotal = GetRounding(data.LineItems.Sum(x => (x.LineTotal)), data.DecimalPoint, MidpointRounding.AwayFromZero);
             var freight = GetRounding(data.TaxExclusiveFreight == 0 ? data.Freight : data.TaxExclusiveFreight, data.DecimalPoint, MidpointRounding.AwayFromZero);
-            var additionalFee = GetRounding(data.AdditionalFees, data.DecimalPoint, MidpointRounding.AwayFromZero);
             var taxMulti = GetTaxMultiply();
-            bool isTaxInAllItems = false;
-            bool isTaxInFreight = false;
-            //bool isTaxInAdditionalFee = false;
             decimal adjustedTax = 0;
 
+            // How far the printed tax is from the tax on these goods, without or with the freight.
+            decimal Gap(decimal goods) => Math.Min(Math.Abs(data.TotalTax - goods * TaxRate / 100), Math.Abs(data.TotalTax - (freight + goods) * TaxRate / 100));
+            // What a discount given only in the summary leaves of the goods. With discounts on the lines it is their sum.
+            decimal afterSummaryDiscount = 1;
+            if (data.TotalDiscount != 0 && Math.Abs(data.TotalDiscount) < Math.Abs(lineTotal) && data.LineItems.Sum(x => x.DiscountAmount) == 0)
+            {
+                decimal left = 1 - Math.Abs(data.TotalDiscount / lineTotal);
+                if (Gap(lineTotal * left) < Gap(lineTotal)) afterSummaryDiscount = left;
+            }
+            decimal TaxOf(LineItem x) => GetRounding((x.LineTotalTaxInclusive - x.LineTotalTaxExclusive) * GetDiscountMultiplyForPercentage(x.Discount) * afterSummaryDiscount,
+                data.DecimalPointTax, MidpointRounding.AwayFromZero);
+
             //If extracted total match all items assumed tax
-            if (Math.Abs(data.TotalTax - lineTotal * TaxRate / 100) <= Money.Unit(Math.Max(data.DecimalPoint - 1, 0)))
-            {
-                isTaxInAllItems = true;
-            }
-            if (Math.Abs(data.TotalTax - (freight + lineTotal) * TaxRate / 100) <= Money.Unit(Math.Max(data.DecimalPoint - 1, 0)))
-            {
-                if(freight >= 0.01m)
-                {
-                    isTaxInFreight = true;
-                }
-                isTaxInAllItems = true;
-            }
-            ////If extracted tax match calculated line items subtotal and freight, then use it as total tax
-            //if (Math.Abs(data.TotalTax - (freight + lineTotal + additionalFee) * TaxRate / 100) <= Math.Pow(0.1, Math.Max(data.DecimalPoint - 1, 0)))
-            //{
-            //    //isTaxInFreight = true;
-            //    //isTaxInAllItems = true;
-            //    isTaxInAdditionalFee = Math.Abs(additionalFee) > 0;
-            //}
-
-
-            if (isTaxInAllItems)
+            if (Gap(lineTotal * afterSummaryDiscount) <= Money.Unit(Math.Max(data.DecimalPoint - 1, 0)))
             {
                 if (data.IsTaxExclusive)
                 {
@@ -1166,7 +1157,7 @@ namespace DocumentExtraction.Processing
                         x.UnitPriceTaxExclusive = x.UnitPriceTaxExclusive == 0 ? x.UnitPrice : x.UnitPriceTaxExclusive;
                         x.UnitPriceTaxInclusive = GetRounding(x.UnitPriceTaxExclusive * taxMulti, data.DecimalPointUnitPrice, MidpointRounding.AwayFromZero);
                         x.LineTotalTaxInclusive = GetRounding(x.LineTotalTaxExclusive * taxMulti, data.DecimalPointSubtotal, MidpointRounding.AwayFromZero);
-                        x.Tax = GetRounding((x.LineTotalTaxInclusive - x.LineTotalTaxExclusive), data.DecimalPointTax, MidpointRounding.AwayFromZero);
+                        x.Tax = TaxOf(x);
                         return x;
                     }).ToList();
                 }
@@ -1178,50 +1169,12 @@ namespace DocumentExtraction.Processing
                         x.UnitPriceTaxInclusive = x.UnitPriceTaxInclusive == 0 ? x.UnitPrice : x.UnitPriceTaxInclusive;
                         x.UnitPriceTaxExclusive = GetRounding(x.UnitPriceTaxInclusive / taxMulti, data.DecimalPointUnitPrice, MidpointRounding.AwayFromZero);
                         x.LineTotalTaxExclusive = GetRounding(x.LineTotalTaxInclusive / taxMulti, data.DecimalPointSubtotal, MidpointRounding.AwayFromZero);
-                        x.Tax = GetRounding((x.LineTotalTaxInclusive - x.LineTotalTaxExclusive), data.DecimalPointTax, MidpointRounding.AwayFromZero);
+                        x.Tax = TaxOf(x);
                         return x;
                     }).ToList();
                 }
                 adjustedTax += GetRounding(data.LineItems.Sum(x => (x.Tax)), data.DecimalPointTax, MidpointRounding.AwayFromZero);
             }
-            if (Math.Abs(data.Freight) > 0)
-            {
-                if (data.ApplyTaxToFreight || isTaxInFreight)
-                {
-                    data.TaxExclusiveFreight = data.Freight;
-                    data.TaxInclusiveFreight = GetRounding(data.Freight * taxMulti, data.DecimalPoint);
-                }
-                else
-                {
-                    data.TaxExclusiveFreight = data.Freight;
-                    data.TaxInclusiveFreight = data.Freight;
-                }
-                adjustedTax += GetRounding(data.TaxInclusiveFreight - data.TaxExclusiveFreight, data.DecimalPointTax, MidpointRounding.AwayFromZero);
-                if(isTaxInAllItems && isTaxInFreight)
-                {
-                    data.IsSubtotalTaxInclusive = true;
-                }
-                //GetInvoiceFreightTaxType(data);
-                //if (data.FreightTaxType == (byte)ApplicationConstant.FEE_TAX_TYPE.EXCLUSIVE)
-                //{
-                //    data.TaxExclusiveFreight = data.TaxExclusiveFreight == 0 ? data.Freight : data.TaxExclusiveFreight;
-                //    data.TaxInclusiveFreight = GetRounding(data.TaxExclusiveFreight * taxMulti, data.DecimalPoint, MidpointRounding.AwayFromZero);
-                //}
-                //else if (data.FreightTaxType == (byte)ApplicationConstant.FEE_TAX_TYPE.INCLUSIVE)
-                //{
-                //    data.TaxInclusiveFreight = data.TaxInclusiveFreight == 0 ? data.Freight : data.TaxInclusiveFreight;
-                //    data.TaxExclusiveFreight = GetRounding(data.TaxInclusiveFreight / taxMulti, data.DecimalPoint, MidpointRounding.AwayFromZero);
-                //}
-                //else
-                //{
-                //    data.TaxInclusiveFreight = data.TaxInclusiveFreight == 0 ? data.Freight : data.TaxInclusiveFreight;
-                //    data.TaxExclusiveFreight = data.TaxInclusiveFreight;
-                //}
-                //adjustedTax += GetRounding(data.TaxInclusiveFreight - data.TaxExclusiveFreight, data.DecimalPointTax, MidpointRounding.AwayFromZero);
-            }
-            // Summary-scope additional-fee tax is folded into the invoice total tax by RecalculateAdditionalFee
-            // (called from Finalize); it is deliberately not reconstructed here to avoid double-counting.
-
             return adjustedTax;
         }
 

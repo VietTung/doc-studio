@@ -45,7 +45,8 @@ namespace DocumentExtraction.Tests.Golden
         {
             var auto = Run(golden, InvoiceProcessor.AutoProcessors());
             var results = new JsonObject();
-            foreach (string name in LogicClassResolver.AvailableCoreClasses.OrderBy(n => n, StringComparer.Ordinal))
+            // TaxByRate is not among Australia's strategies; RegionTests cover it.
+            foreach (string name in LogicClassResolver.AvailableCoreClasses.Where(n => n != "TaxByRate").OrderBy(n => n, StringComparer.Ordinal))
             {
                 var attempt = Run(golden, new List<CoreProcessor> { new() { Id = 0, KeyName = "Golden", ClassName = name } }).Attempts.Single();
                 results[name] = Describe(attempt.Succeeded, attempt.Invoice!);

@@ -32,6 +32,9 @@ namespace DocumentExtraction.Pdf.Abstractions
         /// (<see cref="IPdfOcr"/>).
         /// </summary>
         public string? OcrDataDirectory { get; init; }
+
+        /// <summary>Show only these pages of the file, numbered from 0. Null (the default): all of them.</summary>
+        public PdfPages? Pages { get; init; }
     }
 
     /// <summary>Where a text search on a page is carried out.</summary>
@@ -153,7 +156,8 @@ namespace DocumentExtraction.Pdf.Abstractions
                 throw new InvalidOperationException($"No PDF library is registered as \"{name}\". Registered: {string.Join(", ", Libraries)}.");
             options ??= DefaultOptions;
             // The library opens the document; the reader over it is ours, the same for every library.
-            return new DocumentExtraction.Pdf.Core.PdfTextReader(chosen.Open(pdf, options), options);
+            var reader = new DocumentExtraction.Pdf.Core.PdfTextReader(chosen.Open(pdf, options), options);
+            return options.Pages is { } pages ? new PageRangeReader(reader, pages) : reader;
         }
 
         /// <inheritdoc cref="Open(Stream, PdfReaderOptions?, string?)"/>

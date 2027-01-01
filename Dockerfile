@@ -16,6 +16,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
 WORKDIR /app
 COPY DocumentExtraction.sln ./
 COPY src/DocumentExtraction.Domain/DocumentExtraction.Domain.csproj src/DocumentExtraction.Domain/
+COPY src/DocumentExtraction.Regions/DocumentExtraction.Regions.csproj src/DocumentExtraction.Regions/
 COPY src/DocumentExtraction.Pdf/DocumentExtraction.Pdf.csproj src/DocumentExtraction.Pdf/
 COPY src/DocumentExtraction.Processing/DocumentExtraction.Processing.csproj src/DocumentExtraction.Processing/
 COPY src/DocumentExtraction.Pipeline/DocumentExtraction.Pipeline.csproj src/DocumentExtraction.Pipeline/
@@ -23,6 +24,7 @@ COPY src/DocumentExtraction.Server/DocumentExtraction.Server.csproj src/Document
 RUN dotnet restore src/DocumentExtraction.Server/DocumentExtraction.Server.csproj -r linux-x64
 
 COPY src/DocumentExtraction.Domain/ src/DocumentExtraction.Domain/
+COPY src/DocumentExtraction.Regions/ src/DocumentExtraction.Regions/
 COPY src/DocumentExtraction.Pdf/ src/DocumentExtraction.Pdf/
 COPY src/DocumentExtraction.Processing/ src/DocumentExtraction.Processing/
 COPY src/DocumentExtraction.Pipeline/ src/DocumentExtraction.Pipeline/

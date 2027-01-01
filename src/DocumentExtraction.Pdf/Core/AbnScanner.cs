@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DocumentExtraction.Pdf.Util;
+using DocumentExtraction.Regions.Packs;
 namespace DocumentExtraction.Pdf.Core
 {
     /// <summary>
@@ -21,7 +22,6 @@ namespace DocumentExtraction.Pdf.Core
         /// </summary>
         public const string ABN_CANDIDATE_PATTERN = @"((\d{2}[ |\-]+\d{3}[ |\-]+\d{6})|(\d{2}[ |\-]+\d{3}[ |\-]+\d{3}[ |\-]+\d{3})|(\d{11})|(\d{3}[ |\-]+\d{3}[ |\-]+\d{3}[ |\-]+\d{2})|(\d{3}[ |\-]+\d{3}[ |\-]+\d{3})|\d{5}[ |\-]+\d{3}[ |\-]+\d{3})|(\d{8}[ |\-]+\d{3})|(\d{2}[ |\-]+\d{3}[ |\-]+\d{3}|\b\d{9}\b|\b\d{3}[ |\-]+\d{4}[ |\-]+\d{4}\b)|(\d{2}[ |\-]+\d{6}[ |\-]+\d{3})|\b\d{10}\b|(\d{2}[ |\-]+\d{7}[ |\-]+\d{1})";
 
-        private static readonly int[] ABN_WEIGHTS = { 10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19 };
 
         // How far back from a candidate we look for an "ABN" / "A.B.N." label
         private const int LABEL_WINDOW = 30;
@@ -36,17 +36,7 @@ namespace DocumentExtraction.Pdf.Core
         {
             abn = TextHelper.NormaliseABN(abn);
 
-            if (abn.Length != 11 || !abn.All(char.IsDigit)) return false;
-
-            int sum = 0;
-            for (int i = 0; i < 11; i++)
-            {
-                int digit = abn[i] - '0';
-                if (i == 0) digit -= 1;
-                sum += digit * ABN_WEIGHTS[i];
-            }
-
-            return sum % 89 == 0;
+            return AbnScheme.IsValid(abn);
         }
 
         /// <summary>

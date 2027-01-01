@@ -42,6 +42,13 @@ namespace DocumentExtraction.Tests.Golden
             var invoiceDiscount = Invoice(140, 14, 154, Line("A", 10, 10, 100, true), Line("B", 2, 25, 50, true));
             invoiceDiscount.TotalDiscount = 10;
             yield return new("au-invoice-discount", "AUS", invoiceDiscount);
+            // The same without a tax column: the discount came off before the tax, then after it.
+            var openDiscount = Invoice(140, 14, 154, Line("A", 10, 10, 100, null), Line("B", 2, 25, 50, null));
+            openDiscount.TotalDiscount = 10;
+            yield return new("au-invoice-discount-tax-in-summary", "AUS", openDiscount);
+            var discountAfterTax = Invoice(150, 15, 155, Line("A", 10, 10, 100, null), Line("B", 2, 25, 50, null));
+            discountAfterTax.TotalDiscount = 10;
+            yield return new("au-invoice-discount-after-tax", "AUS", discountAfterTax);
             var freight = Invoice(150, 16, 176, Line("A", 10, 10, 100, true), Line("B", 2, 25, 50, true));
             freight.FreightTaxExclusive = 10;
             freight.FreightTaxInclusive = 11;

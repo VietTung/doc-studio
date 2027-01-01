@@ -1,0 +1,82 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 1929 >>
+stream
+0.78 G 0.6 w 40 600 m 555 600 l S
+0.78 G 0.6 w 40 578 m 555 578 l S
+0 0 0 rg
+BT /F2 16 Tf 52 780 Td (SAMPLE SUPPLIER D PTY LTD) Tj ET
+BT /F1 9 Tf 52 762 Td (4 Example Street, Sampletown NSW 2000) Tj ET
+BT /F1 9 Tf 52 749 Td (ABN: 23 000 000 004) Tj ET
+BT /F2 18 Tf 415 778 Td (STATEMENT) Tj ET
+BT /F2 9 Tf 340 712 Td (Account No:) Tj ET
+BT /F1 9 Tf 455 712 Td (ACC-0042) Tj ET
+BT /F2 9 Tf 340 696 Td (Statement Date:) Tj ET
+BT /F1 9 Tf 455 696 Td (31/10/2026) Tj ET
+BT /F2 9 Tf 48 585 Td (Date) Tj ET
+BT /F2 9 Tf 120 585 Td (Reference) Tj ET
+BT /F2 9 Tf 300 585 Td (Debit) Tj ET
+BT /F2 9 Tf 390 585 Td (Credit) Tj ET
+BT /F2 9 Tf 485 585 Td (Balance) Tj ET
+BT /F1 9 Tf 48 559 Td (01/10/2026) Tj ET
+BT /F1 9 Tf 120 559 Td (Opening balance) Tj ET
+BT /F1 9 Tf 485 559 Td (187.00) Tj ET
+BT /F1 9 Tf 48 539 Td (05/10/2026) Tj ET
+BT /F1 9 Tf 120 539 Td (Invoice SAMPLE-0701) Tj ET
+BT /F1 9 Tf 300 539 Td (165.00) Tj ET
+BT /F1 9 Tf 485 539 Td (352.00) Tj ET
+BT /F1 9 Tf 48 519 Td (09/10/2026) Tj ET
+BT /F1 9 Tf 120 519 Td (Invoice SAMPLE-0702) Tj ET
+BT /F1 9 Tf 300 519 Td (220.00) Tj ET
+BT /F1 9 Tf 485 519 Td (572.00) Tj ET
+BT /F1 9 Tf 48 499 Td (12/10/2026) Tj ET
+BT /F1 9 Tf 120 499 Td (Payment received, thank you) Tj ET
+BT /F1 9 Tf 390 499 Td (110.00) Tj ET
+BT /F1 9 Tf 485 499 Td (462.00) Tj ET
+BT /F1 9 Tf 48 479 Td (20/10/2026) Tj ET
+BT /F1 9 Tf 120 479 Td (Credit note SAMPLE-CN07) Tj ET
+BT /F1 9 Tf 390 479 Td (55.00) Tj ET
+BT /F1 9 Tf 485 479 Td (407.00) Tj ET
+BT /F2 9 Tf 365 429 Td (Closing Balance:) Tj ET
+BT /F1 9 Tf 485 429 Td ($407.00) Tj ET
+BT /F2 9 Tf 48 369 Td (Current) Tj ET
+BT /F2 9 Tf 150 369 Td (30 days) Tj ET
+BT /F2 9 Tf 250 369 Td (60 days) Tj ET
+BT /F2 9 Tf 350 369 Td (90+ days) Tj ET
+BT /F2 9 Tf 450 369 Td (Total) Tj ET
+BT /F1 9 Tf 48 343 Td (330.00) Tj ET
+BT /F1 9 Tf 150 343 Td (77.00) Tj ET
+BT /F1 9 Tf 250 343 Td (0.00) Tj ET
+BT /F1 9 Tf 350 343 Td (0.00) Tj ET
+BT /F1 9 Tf 450 343 Td (407.00) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2376
+%%EOF

@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using DocumentExtraction.Pdf.Abstractions;
 using DocumentExtraction.Pdf.Core;
 using DocumentExtraction.Domain.Mapping;
+using DocumentExtraction.Regions;
 
 namespace DocumentExtraction.Pdf.AutoDetect
 {
@@ -20,6 +21,18 @@ namespace DocumentExtraction.Pdf.AutoDetect
     /// </list>
     /// </summary>
     public enum DetectionConfidence { None, Low, Medium, High }
+
+    /// <summary>How a table's line items are printed.</summary>
+    public enum TableLayout
+    {
+        /// <summary>Field names across the top, one row per item.</summary>
+        Horizontal,
+        /// <summary>Field names down the left, one column per item (<see cref="TransposedTableDetector"/>).</summary>
+        Transposed,
+        /// <summary>A description and an amount per item, with the quantity and rate inside the description or not at all
+        /// (<see cref="ServiceBlockDetector"/>).</summary>
+        ServiceBlock,
+    }
 
     /// <summary>One column of a detected line-items table. X and Right are PDF points (bottom-left origin).</summary>
     /// <param name="Header">The header text as printed, lines of a two-line header joined with a space.</param>
@@ -52,6 +65,9 @@ namespace DocumentExtraction.Pdf.AutoDetect
         string Source,
         IReadOnlyList<string> Warnings)
     {
+        /// <summary>Only a horizontal table can become a template; the detector's own rows are used for the others.</summary>
+        public TableLayout Layout { get; init; } = TableLayout.Horizontal;
+
         public DetectedColumn? ColumnFor(string fieldName) =>
             Columns.FirstOrDefault(c => c.Field != null && string.Equals(c.Field.Name, fieldName, StringComparison.OrdinalIgnoreCase));
     }
@@ -107,9 +123,11 @@ namespace DocumentExtraction.Pdf.AutoDetect
         // Left out on purpose: "ordered" (6 suppliers; not the delivered quantity) and "excl. gst." (3; price or total).
         private static readonly Dictionary<string, string[]> ExtraKeywords = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["Quantity"] = new[] { "supplied" },                              // 9 suppliers
+            // Service and utility bills (2027-01-01, from synthetic documents): hours x rate, usage x tariff.
+            ["Quantity"] = new[] { "supplied", "hours", "hrs", "kwh", "usage", "consumption" }, // "supplied": 9 suppliers
             ["LineTotal"] = new[] { "value", "ext._price", "ext_price" },     // 8 and 3 suppliers
-            ["UnitPrice"] = new[] { "base_cost", "basecost" },                // 3 suppliers; a Quantity keyword in the catalog
+            ["UnitPrice"] = new[] { "base_cost", "basecost", "hourly_rate", "daily_rate", "tariff" }, // "base_cost": 3 suppliers; a Quantity keyword in the catalog
+            ["Description"] = new[] { "service", "particulars", "activity" },
             ["Measurement"] = new[] { "measure" },                            // 7 suppliers
         };
 
@@ -125,8 +143,9 @@ namespace DocumentExtraction.Pdf.AutoDetect
             {
                 bool blocked = BlockedKeywords.TryGetValue(field.Name, out var block);
                 bool extra = ExtraKeywords.TryGetValue(field.Name, out var add);
-                if (!blocked && !extra) return field;
-                var keywords = field.Keywords.Where(k => !blocked || !block!.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList();
+                var regional = RegionPackRegistry.Countries.SelectMany(p => p.Words?.Columns.GetValueOrDefault(field.Name) ?? Array.Empty<string>()).ToList();
+                if (!blocked && !extra && regional.Count == 0) return field;
+                var keywords = field.Keywords.Where(k => !blocked || !block!.Contains(k, StringComparer.OrdinalIgnoreCase)).Concat(regional).ToList();
                 if (extra) keywords.AddRange(add!.Where(k => !keywords.Contains(k, StringComparer.OrdinalIgnoreCase)));
                 return field.WithKeywords(keywords);
             }).ToList();
@@ -139,10 +158,10 @@ namespace DocumentExtraction.Pdf.AutoDetect
         private static readonly HashSet<string> IdentityFields = new(StringComparer.OrdinalIgnoreCase) { "Description", "ProductCode" };
 
         // A row starting with one of these, and with few cells, is the summary block under the table.
-        private static readonly string[] FooterStarts =
+        private static readonly string[] FooterStarts = new[]
         {
             "total", "sub total", "subtotal", "sub-total", "invoice total", "balance", "amount due", "gst total", "nett total", "net total",
-        };
+        }.Concat(RegionPackRegistry.Countries.SelectMany(p => p.Words?.TableEnds ?? Array.Empty<string>())).ToArray();
 
         private static readonly Regex PlainNumber = new(@"^[\$\(\-]?\d[\d,\.]*\)?\s?%?$", RegexOptions.Compiled);
         private static readonly Regex NumberToken = new(@"\(?-?\$?\s?\d[\d,]*\.?\d*\)?-?", RegexOptions.Compiled);
@@ -151,16 +170,30 @@ namespace DocumentExtraction.Pdf.AutoDetect
         internal sealed record Cell(string Text, float X, float Right, IReadOnlyList<Cell>? Words = null);
         internal sealed record Row(float Y, float Top, float FontSize, List<Cell> Cells);
 
-        /// <summary>The best line-items table on the page, or null when no row qualifies as its header.</summary>
+        /// <summary>
+        /// The best line-items table on the page, or null when there is none. The other layouts are tried only when the
+        /// horizontal one isn't confirmed by its own arithmetic, and a transposed one has to check out on more items.
+        /// </summary>
         public static DetectedTable? Detect(IPdfTextReader reader, int pageIndex)
         {
             var rows = BuildRows(reader.ExtractWordInfos(pageIndex));
             if (rows.Count < 2) return null;
 
+            var horizontal = DetectHorizontal(reader, pageIndex, rows);
+            if (horizontal is { Confidence: DetectionConfidence.High }) return horizontal;
+            var transposed = TransposedTableDetector.Detect(rows, pageIndex);
+            if (transposed != null && transposed.PassedRows > (horizontal?.PassedRows ?? 0)) return transposed;
+            if (horizontal is { Rows.Count: > 0 }) return horizontal;
+            return ServiceBlockDetector.Detect(rows, pageIndex) ?? horizontal;
+        }
+
+        private static DetectedTable? DetectHorizontal(IPdfTextReader reader, int pageIndex, List<Row> rows)
+        {
             Candidate? best = null;
+            bool wholeAmounts = EastAsianText.HasWholeAmounts(rows);
             void Consider(List<Cell> header, int headerRow, int headerRows, string source)
             {
-                var c = Evaluate(rows, header, headerRow, headerRows, source);
+                var c = Evaluate(rows, header, headerRow, headerRows, source, wholeAmounts);
                 if (c != null && (best == null || c.Rank > best.Rank)) best = c;
             }
 
@@ -191,7 +224,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
         internal static List<Row> BuildRows(IReadOnlyList<PdfWordInfo> words)
         {
             var rows = new List<(float Y, List<PdfWordInfo> Words)>();
-            foreach (var w in words.Where(w => w.Rotation == 0f && !string.IsNullOrWhiteSpace(w.Text))
+            foreach (var w in words.Where(w => w.Rotation == 0f && !string.IsNullOrWhiteSpace(w.Text)).SelectMany(EastAsianText.Normalise)
                                    .OrderByDescending(w => w.Y).ThenBy(w => w.X))
             {
                 if (rows.Count > 0 && Math.Abs(rows[^1].Y - w.Y) <= RowTolerance) rows[^1].Words.Add(w);
@@ -201,7 +234,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 r.Words.Min(w => w.Y),
                 r.Words.Max(w => w.Y + w.H),
                 r.Words.Max(FontSizeOf),
-                BuildCells(r.Words))).ToList();
+                EastAsianText.JoinSpacedOut(BuildCells(r.Words), r.Words.Max(FontSizeOf)))).ToList();
         }
 
         private static float FontSizeOf(PdfWordInfo w) => w.FontSize > 0f ? w.FontSize : Math.Max(w.H, 6f);
@@ -332,7 +365,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
         /// </summary>
         internal static IReadOnlyList<string> HeaderVariants(string header)
         {
-            string v1 = Regex.Replace(header.Trim().ToLowerInvariant(), @"\s+", "_");
+            string v1 = Regex.Replace(EastAsianText.Squash(header.Trim()).ToLowerInvariant(), @"\s+", "_");
             if (v1.Length == 0 || v1.Length > 48) return Array.Empty<string>();
             var variants = new List<string> { v1 };
             string v2 = v1.Trim('.', ':', '*', '#', '_', '-', '(', ')');
@@ -385,7 +418,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
             }
         }
 
-        private static Candidate? Evaluate(List<Row> rows, List<Cell> header, int headerRow, int headerRows, string source)
+        private static Candidate? Evaluate(List<Row> rows, List<Cell> header, int headerRow, int headerRows, string source, bool wholeAmounts)
         {
             int n = header.Count;
             int bodyStart = headerRow + headerRows;
@@ -395,25 +428,15 @@ namespace DocumentExtraction.Pdf.AutoDetect
             for (int r = bodyStart; r < rows.Count; r++)
             {
                 if (IsFooter(rows[r], n)) break;
-                var cells = new List<Cell>[n];
-                for (int c = 0; c < n; c++) cells[c] = new List<Cell>();
-                foreach (var cell in rows[r].Cells)
-                {
-                    // A value cell lying under two or more headers ("4.04 38.90" under Quantity and Unit Price) is two
-                    // values printed close together: place its words one by one.
-                    if (cell.Words is { Count: > 1 } words && header.Count(h => cell.X < h.Right && cell.Right > h.X) > 1)
-                        foreach (var word in words) cells[NearestColumn(header, word)].Add(word);
-                    else
-                        cells[NearestColumn(header, cell)].Add(cell);
-                }
-                body.Add((rows[r], cells.Select(l => string.Join(" ", l.Select(x => x.Text))).ToArray(), cells));
+                var cells = LayOut(rows[r], header);
+                body.Add((rows[r], Texts(cells), cells));
             }
 
             // Sample values per column, from the first rows that fill a fair share of the columns.
             int minFilled = Math.Max(2, n / 2);
             var sampleRows = body.Where(b => b.Texts.Count(t => t.Length > 0) >= minFilled).Take(SampleRows).ToList();
 
-            var grades = GradeColumns(header, sampleRows.Select(s => s.Texts).ToList());
+            var grades = GradeColumns(header, sampleRows.Select(s => s.Texts).ToList(), wholeAmounts);
             var (fields, scores, contested) = AssignFields(grades, n, pinned: null);
             // Several columns can pass for the quantity, the price or the total ("Base Cost" and "LUC Ex GST" are both
             // prices). Let the rows decide: keep the trio under which the most rows multiply out.
@@ -472,20 +495,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
             }
             for (int r = 0; r <= end; r++) itemRows.Add(body[r]);
 
-            int checkable = 0, passed = 0, strongPassed = 0;
-            if (qty >= 0 && price >= 0 && total >= 0)
-            {
-                foreach (var row in itemRows)
-                {
-                    double? q = ParseNumber(row.Texts[qty]), p = ParseNumber(row.Texts[price]), t = ParseNumber(row.Texts[total]);
-                    if (q == null || p == null || t == null || t == 0) continue;
-                    checkable++;
-                    double? d = discount >= 0 ? ParseNumber(row.Texts[discount]) : null;
-                    if (!ArithmeticHolds(q.Value, p.Value, t.Value, d)) continue;
-                    passed++;
-                    if (Math.Abs(Math.Abs(q.Value) - 1.0) > 1e-9) strongPassed++;
-                }
-            }
+            var (checkable, passed, strongPassed) = Check(itemRows.Select(r => r.Texts), qty, price, total, discount);
 
             var warnings = new List<string>();
             if (qty < 0 || price < 0 || total < 0) warnings.Add("Quantity, unit price and line total weren't all found, so rows couldn't be checked by arithmetic.");
@@ -537,19 +547,83 @@ namespace DocumentExtraction.Pdf.AutoDetect
             return candidate;
         }
 
+        /// <summary>A row's cells under the columns they belong to.</summary>
+        internal static List<Cell>[] LayOut(Row row, List<Cell> header)
+        {
+            var cells = header.Select(_ => new List<Cell>()).ToArray();
+            foreach (var cell in row.Cells)
+            {
+                // A value cell lying under two or more headers ("4.04 38.90" under Quantity and Unit Price) is two
+                // values printed close together: place its words one by one.
+                if (cell.Words is { Count: > 1 } words && header.Count(h => cell.X < h.Right && cell.Right > h.X) > 1)
+                    foreach (var word in words) cells[NearestColumn(header, word)].Add(word);
+                else
+                    cells[NearestColumn(header, cell)].Add(cell);
+            }
+            return cells;
+        }
+
+        internal static string[] Texts(List<Cell>[] cells) => cells.Select(l => string.Join(" ", l.Select(x => x.Text))).ToArray();
+
+        /// <summary>
+        /// The fields of a table given as texts, whichever way it is printed, and how many of its items multiply out. Null
+        /// without the core fields. The same grading, assignment and arithmetic as for a horizontal table.
+        /// </summary>
+        internal static (FieldSpec?[] Fields, double[] Scores, List<string>[] Contested, int Checkable, int Passed, int StrongPassed)? MapGrid(
+            IReadOnlyList<string> labels, IReadOnlyList<string[]> items)
+        {
+            var header = labels.Select(l => new Cell(l, 0f, 0f)).ToList();
+            var grades = GradeColumns(header, items.Take(SampleRows).ToList());
+            var (fields, scores, contested) = AssignFields(grades, header.Count, pinned: null);
+            var pinned = BestTrioByArithmetic(grades, items.ToList(), fields);
+            if (pinned != null) (fields, scores, contested) = AssignFields(grades, header.Count, pinned);
+            var names = fields.Where(f => f != null).Select(f => f!.Name).ToList();
+            if (names.Count < 3 || !HasCoreFields(names)) return null;
+            var (checkable, passed, strong) = Check(items, IndexOf(fields, QuantityFields), IndexOf(fields, PriceFields), IndexOf(fields, TotalFields),
+                Array.FindIndex(fields, f => f != null && f.Name == "Discount"));
+            return (fields, scores, contested, checkable, passed, strong);
+        }
+
+        // How many rows can be checked (quantity, price and total are numbers), pass, and pass with a quantity other than 1.
+        private static (int Checkable, int Passed, int StrongPassed) Check(IEnumerable<string[]> rows, int qty, int price, int total, int discount)
+        {
+            int checkable = 0, passed = 0, strongPassed = 0;
+            if (qty < 0 || price < 0 || total < 0) return (0, 0, 0);
+            foreach (var texts in rows)
+            {
+                double? q = ParseNumber(texts[qty]), p = ParseNumber(texts[price]), t = ParseNumber(texts[total]);
+                if (q == null || p == null || t == null || t == 0) continue;
+                checkable++;
+                double? d = discount >= 0 ? ParseNumber(texts[discount]) : null;
+                if (!ArithmeticHolds(q.Value, p.Value, t.Value, d)) continue;
+                passed++;
+                if (Math.Abs(Math.Abs(q.Value) - 1.0) > 1e-9) strongPassed++;
+            }
+            return (checkable, passed, strongPassed);
+        }
+
+        /// <summary>True when the text names a line-item field; the field names of a transposed table stand in its rows.</summary>
+        internal static bool NamesAField(string text) => BestKeywordScore(text) > 0;
+
+        /// <summary>True when the text names a line total and nothing else.</summary>
+        internal static bool NamesALineTotal(string text) => HeaderVariants(text).Any(v =>
+            Fields.Any(f => TotalFields.Contains(f.Name) && ColumnMatcher.Match(f, v).Strength == ColumnMatchStrength.Exact));
+
+        internal static FieldSpec FieldNamed(string name) => Fields.First(f => f.Name == name);
+
         // "12.50", "$3.00", "(4.10)", "-2": a value. "Tubs 4 Total" has a number in it and is not one.
         private static bool StartsWithDigit(string text)
         {
-            string t = text.TrimStart(' ', '$', '(', '-', '.');
+            string t = text.TrimStart(' ', '$', '\u00A5', '(', '-', '.');
             return t.Length > 0 && char.IsDigit(t[0]);
         }
 
-        private static bool IsFooter(Row row, int columns)
+        internal static bool IsFooter(Row row, int columns)
         {
             if (row.Cells.Count == 0 || row.Cells.Count > Math.Max(4, columns / 2)) return false;
             foreach (var cell in row.Cells.Take(2))
             {
-                string t = cell.Text.Trim().ToLowerInvariant();
+                string t = EastAsianText.Squash(cell.Text.Trim()).ToLowerInvariant();
                 foreach (var start in FooterStarts)
                     if (t.StartsWith(start, StringComparison.Ordinal)) return true;
             }
@@ -557,7 +631,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
         }
 
         /// <summary>The column a body cell belongs to: the header cell it overlaps most; with no overlap, the nearest edge or centre.</summary>
-        private static int NearestColumn(List<Cell> header, Cell cell)
+        internal static int NearestColumn(List<Cell> header, Cell cell)
         {
             int best = 0;
             float bestDistance = float.MaxValue;
@@ -579,7 +653,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
         /// share of the column's sample values that fit the field: the same grading as <see cref="FieldGrader"/>,
         /// averaged over several rows.
         /// </summary>
-        private static List<(int Column, FieldSpec Field, double Score)> GradeColumns(List<Cell> header, List<string[]> samples)
+        private static List<(int Column, FieldSpec Field, double Score)> GradeColumns(List<Cell> header, List<string[]> samples, bool wholeAmounts = false)
         {
             var grades = new List<(int Column, FieldSpec Field, double Score)>();
             for (int c = 0; c < header.Count; c++)
@@ -594,7 +668,9 @@ namespace DocumentExtraction.Pdf.AutoDetect
                     // No values to judge by (an empty column): keep the keyword match, heavily discounted. Dropping it
                     // instead was measured on the corpus and lost 19 real tables whose description column happened
                     // to be empty in the sampled rows. DetectedColumn.HasValues tells callers the column is empty.
-                    double fit = values.Count == 0 ? 0.25 : values.Average(v => field.Validate(v).Confidence);
+                                        // An amount is known by its cents; where there are none, a whole number will do.
+                    bool whole = wholeAmounts && field.Format == FieldFormat.Currency;
+                    double fit = values.Count == 0 ? 0.25 : values.Average(v => field.Validate(whole && EastAsianText.WholeAmount(v) is { } digits ? digits + ".00" : v).Confidence);
                     if (match * fit > 0) grades.Add((c, field, match * fit));
                 }
             }
@@ -708,7 +784,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
         public static double? ParseNumber(string? text)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
-            var m = NumberToken.Match(text);
+            var m = NumberToken.Match(text.Replace('\u00A5', '$'));
             if (!m.Success) return null;
             string v = m.Value;
             bool negative = (v.StartsWith('(') && v.EndsWith(')')) || v.EndsWith('-') || v.StartsWith('-');

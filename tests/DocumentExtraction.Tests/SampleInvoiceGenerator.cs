@@ -29,8 +29,10 @@ namespace DocumentExtraction.Tests
             // Objects: 1 catalog, 2 page list, 3 first page, 4 and 5 fonts, 6 first content; then page and content in pairs.
             static int PageObject(int i) => i == 0 ? 3 : 5 + 2 * i;
             static int ContentObject(int i) => i == 0 ? 6 : 6 + 2 * i;
-            static string PageDictionary(int i) =>
-                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents {ContentObject(i)} 0 R >>";
+            // Japanese text needs a font of its own. Its objects come last, and only then, so other files stay as they were.
+            string wide = pages.SelectMany(p => p.Texts).Any(t => IsWide(t.Text)) ? $" /F3 {7 + 2 * (pages.Length - 1)} 0 R" : "";
+            string PageDictionary(int i) =>
+                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R{wide} >> >> /Contents {ContentObject(i)} 0 R >>";
 
             var objects = new List<string>
             {
@@ -46,7 +48,22 @@ namespace DocumentExtraction.Tests
                 objects.Add(PageDictionary(i));
                 objects.Add(ContentStream(pages[i]));
             }
+            if (wide != "") objects.AddRange(WideFont(objects.Count + 1, pages.SelectMany(p => p.Texts).Where(t => IsWide(t.Text)).SelectMany(t => t.Text)));
             return BuildRawPdf(objects.ToArray());
+        }
+
+        private static bool IsWide(string text) => text.Any(c => c > 0xFF);
+
+        // No font file: every character's code is its Unicode number, which is all a text reader needs. A viewer substitutes a font.
+        private static IEnumerable<string> WideFont(int first, IEnumerable<char> used)
+        {
+            var blocks = used.Distinct().Order().Select(c => $"<{(int)c:X4}> <{(int)c:X4}>").Chunk(100).Select(b => $"{b.Length} beginbfchar\n{string.Join("\n", b)}\nendbfchar\n");
+            string map = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Same def /CMapType 2 def\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n"
+                + string.Concat(blocks) + "endcmap end end\n";
+            yield return $"<< /Type /Font /Subtype /Type0 /BaseFont /SampleGothic /Encoding /Identity-H /DescendantFonts [{first + 1} 0 R] /ToUnicode {first + 3} 0 R >>";
+            yield return $"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /SampleGothic /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {first + 2} 0 R /DW 1000 /W [32 255 500] >>";
+            yield return "<< /Type /FontDescriptor /FontName /SampleGothic /Flags 4 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>";
+            yield return $"<< /Length {map.Length} >>\nstream\n{map}endstream";
         }
 
         private static string ContentStream(Page page)
@@ -73,6 +90,11 @@ namespace DocumentExtraction.Tests
             content.Append("0 0 0 rg\n");
             foreach (var t in texts)
             {
+                if (IsWide(t.Text))
+                {
+                    content.Append(CultureInfo.InvariantCulture, $"BT /F3 {t.Size:0.##} Tf {t.X:0.##} {t.Y:0.##} Td <{string.Concat(t.Text.Select(c => ((int)c).ToString("X4")))}> Tj ET\n");
+                    continue;
+                }
                 string font = t.Bold ? "/F2" : "/F1";
                 string escaped = t.Text.Replace(@"\", @"\\").Replace("(", @"\(").Replace(")", @"\)");
                 content.Append(CultureInfo.InvariantCulture, $"BT {font} {t.Size:0.##} Tf {t.X:0.##} {t.Y:0.##} Td ({escaped}) Tj ET\n");

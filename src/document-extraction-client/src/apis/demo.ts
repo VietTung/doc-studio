@@ -5,11 +5,16 @@ import type {
   DemoExtractRegionResponse,
   DemoParameterDescriptor,
   DemoProcessResponse,
+  DocumentBundle,
+  TaxRegion,
 } from "../types/demo";
 
 export interface DemoApiClient {
   autoDetect: (file: string, pageIndex?: number) => Promise<DemoAutoDetectResponse>;
-  autoExtract: (params: { file: string; fileName?: string; country?: string; taxRate?: number }) => Promise<DemoAutoExtractResponse>;
+  /** Finds the documents in a file, then reads, checks and decides on each. */
+  extractDocuments: (params: { file: string; fileName?: string; country?: string; taxRate?: number }) => Promise<DocumentBundle>;
+  /** The pages are 1-based; without them the first invoice or statement in the file is read. */
+  autoExtract: (params: { file: string; fileName?: string; country?: string; taxRate?: number; startPage?: number; endPage?: number }) => Promise<DemoAutoExtractResponse>;
   extractRegion: (params: {
     file: string;
     pageIndex: number;
@@ -27,6 +32,8 @@ export interface DemoApiClient {
     taxRate?: number;
     scenarios?: { id: string; label?: string; coreLogic: string; parameters?: string | null }[];
   }) => Promise<DemoProcessResponse>;
+  /** The countries to choose from. */
+  getRegions: () => Promise<TaxRegion[]>;
   getCoreLogics: () => Promise<string[]>;
   getCoreLogicParameters: (className: string) => Promise<DemoParameterDescriptor[]>;
 }
@@ -51,12 +58,16 @@ export function createDemoApi(baseUrl: string = resolveDefaultApiBaseUrl()): Dem
   return {
     autoDetect: async (file, pageIndex = 0) =>
       (await http.post<DemoAutoDetectResponse>("/demo/auto-detect", { file, pageIndex })).data,
+    extractDocuments: async (params) =>
+      (await http.post<DocumentBundle>("/v1/documents/extract", params)).data,
     autoExtract: async (params) =>
       (await http.post<DemoAutoExtractResponse>("/demo/auto-extract", params)).data,
     extractRegion: async (params) =>
       (await http.post<DemoExtractRegionResponse>("/demo/extract-region", params)).data,
     processInvoice: async (params) =>
       (await http.post<DemoProcessResponse>("/demo/process", params)).data,
+    getRegions: async () =>
+      (await http.get<TaxRegion[]>("/demo/regions")).data,
     getCoreLogics: async () =>
       (await http.get<string[]>("/demo/core-logics")).data,
     getCoreLogicParameters: async (className) =>

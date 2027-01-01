@@ -35,7 +35,8 @@ namespace DocumentExtraction.Processing.Pipeline
                 if (!new[] { net, net + tax, net + discount, net + discount + tax }.Any(s => Near(printed.SubTotal, s))) misses++;
             }
 
-            bool inclusive = strategy.StartsWith("TaxInclusive", StringComparison.Ordinal);
+            // TaxByRate tries both, and the flag tells which one it took.
+            bool inclusive = strategy == nameof(Core.TaxByRate) ? result.IsSubtotalTaxInclusive : strategy.StartsWith("TaxInclusive", StringComparison.Ordinal);
             // Only "inclusive" is evidence: extraction leaves the flag off when it does not know.
             return new(misses, strategy.Contains("Calculate", StringComparison.Ordinal) ? 1 : 0, printed.IsTaxInclusive && !inclusive ? 1 : 0);
         }

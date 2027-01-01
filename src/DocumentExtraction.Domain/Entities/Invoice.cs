@@ -4,6 +4,8 @@ using DocumentExtraction.Domain.Shared.Helpers;
 using DocumentExtraction.Domain.Shared.Utilities.Library;
 using DocumentExtraction.Domain.DataTransfer;
 using DocumentExtraction.Domain.Mapping;
+using DocumentExtraction.Domain.Regions;
+using TaxSubtotal = DocumentExtraction.Domain.Documents.TaxSubtotal;
 
 namespace DocumentExtraction.Domain.Entities
 {
@@ -56,6 +58,12 @@ namespace DocumentExtraction.Domain.Entities
 
         /// <summary>Records the current totals as the printed ones. Later calls change nothing.</summary>
         public void KeepPrintedTotals() => Printed ??= PrintedTotals.From(this);
+
+        /// <summary>The tax per rate as printed; null when the page does not list it, or the country has one rate.</summary>
+        public IReadOnlyList<TaxSubtotal>? PrintedTaxSubtotals { get; set; }
+        /// <summary>The tax per rate as calculated, and how it was rounded; null from a strategy that works with one rate.</summary>
+        public IReadOnlyList<TaxSubtotal>? TaxSubtotals { get; set; }
+        public TaxRoundingMethod? TaxRounding { get; set; }
 
         #region fields influenced by logic processing
         public bool IsDiscountPercentage { get; set; } = false;
@@ -176,6 +184,9 @@ namespace DocumentExtraction.Domain.Entities
            )
         {
             Printed = invoice.Printed;
+            PrintedTaxSubtotals = invoice.PrintedTaxSubtotals;
+            TaxSubtotals = invoice.TaxSubtotals;
+            TaxRounding = invoice.TaxRounding;
         }
 
         public Invoice(Guid emailAttachmentId, string supplierABN, string countryCode, DocumentType.Type documentType, ProcessStatusType processStatus,

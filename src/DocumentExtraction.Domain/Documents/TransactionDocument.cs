@@ -7,7 +7,11 @@ namespace DocumentExtraction.Domain.Documents
 
     public sealed record AppliedTax(string Code, decimal? RatePercent, decimal? Amount, bool IsInclusive, bool IsExcise = false);
 
-    public sealed record TaxSubtotal(string Code, decimal RatePercent, decimal TaxableBase, decimal TaxAmount);
+    /// <summary>One tax rate of a document: what it applies to and what it comes to.</summary>
+    /// <param name="TaxableBase">Null when only the tax was printed.</param>
+    /// <param name="TaxAmount">Null when only the base was printed.</param>
+    /// <param name="BaseIncludesTax">Null when the page does not say.</param>
+    public sealed record TaxSubtotal(string Code, decimal RatePercent, decimal? TaxableBase, decimal? TaxAmount, bool? BaseIncludesTax = null);
 
     /// <summary>The totals as printed. Null means not read, which is not the same as a printed zero.</summary>
     public sealed record PrintedTotals(

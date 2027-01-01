@@ -144,6 +144,7 @@ export const InvoiceResult: React.FC<{ invoice: Invoice | null | undefined }> = 
           { key: "sub", label: "Sub Total", children: money(invoice.subTotal) },
           { key: "tax", label: "Total Tax", children: money(invoice.totalTax) },
           { key: "freight", label: "Freight", children: money(invoice.taxExclusiveFreight ?? invoice.freight) },
+          { key: "discount", label: "Discount", children: money(invoice.totalDiscount) },
           { key: "total", label: "Total Amount", children: <Typography.Text strong>{money(invoice.totalAmount)}</Typography.Text> },
           {
             key: "round",

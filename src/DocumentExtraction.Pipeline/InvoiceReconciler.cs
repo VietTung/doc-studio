@@ -12,13 +12,13 @@ namespace DocumentExtraction.Pipeline
 
         public InvoiceReconciler(ILogger<InvoiceReconciler> logger) => _logger = logger;
 
-        /// <summary>Runs all six strategies over one invoice's extraction JSON and keeps the one that agrees best.</summary>
+        /// <summary>Runs the region's strategies over one invoice's extraction JSON and keeps the one that agrees best.</summary>
         public Task<ProcessingOutcome> ReconcileAsync(string invoiceJson, ProcessingRegion region, string fileName) =>
             Processor(region).ProcessAsync(new ProcessingRequest
             {
                 FileName = fileName,
                 Json = invoiceJson,
-                Processors = InvoiceProcessor.AutoProcessors(),
+                Processors = InvoiceProcessor.AutoProcessors(region.Pack.StrategyIds),
                 TryAll = true,
             });
 

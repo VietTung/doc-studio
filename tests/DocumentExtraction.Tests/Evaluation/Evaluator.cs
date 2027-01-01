@@ -46,8 +46,8 @@ namespace DocumentExtraction.Tests.Evaluation
         {
             var bundle = await PostAsync<DocumentBundle>("/api/v1/documents/extract",
                 new ExtractDocumentRequest { File = Convert.ToBase64String(item.Pdf), FileName = item.Name + ".pdf", Country = item.Country, TaxRate = item.TaxRate });
-            // The decision counts. A file is accepted when each of its documents is.
-            var failed = bundle.Results.Where(r => r.Decision != GateDecision.Accepted)
+            // The decision counts. A file is accepted when each of its documents is; a letter among them needs nobody.
+            var failed = bundle.Results.Where(r => r.Decision is not (GateDecision.Accepted or GateDecision.Ignored))
                 .SelectMany(r => r.Failures.Count > 0 ? r.Failures.Select(f => f.Check.ToString()) : new[] { r.Decision.ToString() }).Distinct().ToList();
             var fields = Compare(item, bundle.Results.Where(r => r.Document != null).ToList());
             return new EvaluationResult(item, failed, fields.Where(f => !f.Right).Select(f => f.Detail).Distinct().ToList(), fields.Select(f => (f.Field, f.Right)).ToList());
@@ -75,6 +75,13 @@ namespace DocumentExtraction.Tests.Evaluation
                 Add("kind", document?.Kind.ToString() == truth.Kind, document?.Kind, truth.Kind);
                 Add("number", number == truth.Number, number, truth.Number);
                 Add("date", date == truth.Date, date?.ToString("yyyy-MM-dd"), truth.Date.ToString("yyyy-MM-dd"));
+                // A statement has entries, and no tax of its own.
+                if (truth.Kind == "Statement")
+                {
+                    Add("total", total is { } closing && Near(closing, truth.Total), Rounded(total), truth.Total);
+                    Add("lines", statement != null && statement.Entries.Select(x => x.Amount.Value).SequenceEqual(truth.Lines.Select(l => l.Total)), statement?.Entries.Count, truth.Lines.Count);
+                    continue;
+                }
                 Add("tax", result != null && Near(result.Totals.Tax, truth.Tax), Rounded(result?.Totals.Tax), truth.Tax);
                 Add("total", total is { } value && Near(value, truth.Total), Rounded(total), truth.Total);
                 Add("lines", result != null && SameLines(truth, result), result?.Lines.Count, truth.Lines.Count);
@@ -139,7 +146,7 @@ namespace DocumentExtraction.Tests.Evaluation
                     ["all"] = Right(results),
                     ["byField"] = new JsonObject(results.SelectMany(r => r.Fields).GroupBy(f => f.Field).OrderBy(g => g.Key, StringComparer.Ordinal)
                         .Select(g => KeyValuePair.Create(g.Key, (JsonNode?)Share(g.Count(f => f.Right), g.Count())))),
-                    ["byCountry"] = By(results, r => r.Case.Country),
+                    ["byCountry"] = By(results, r => r.Case.Country ?? "not given"),
                     ["byLayout"] = By(results, r => r.Case.Layout),
                 },
                 ["cases"] = new JsonObject(results.Select(r => KeyValuePair.Create(r.Case.Name, (JsonNode?)new JsonObject

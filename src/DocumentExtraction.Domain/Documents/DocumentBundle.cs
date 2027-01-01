@@ -18,6 +18,8 @@ namespace DocumentExtraction.Domain.Documents
         Confidence,
         /// <summary>The total printed on the page was read, and the result agrees with it.</summary>
         PageTotal,
+        /// <summary>The result agrees with the tax printed on the page, when one was read.</summary>
+        PageTax,
         /// <summary>No line item seen on the page is missing.</summary>
         LineCount,
         /// <summary>Every line agrees with the quantity, price and total printed on it.</summary>
@@ -26,6 +28,12 @@ namespace DocumentExtraction.Domain.Documents
         KnownKind,
         /// <summary>A statement's entries lead from its opening to its closing balance.</summary>
         StatementBalance,
+        /// <summary>The pages tell clearly where the document starts and ends.</summary>
+        DocumentBoundary,
+        /// <summary>The printed tax rates were in force on the document's date, and the tax of each follows from the lines.</summary>
+        TaxRates,
+        /// <summary>It is clear which country's date order and tax the document has.</summary>
+        Region,
     }
 
     /// <param name="Message">For a person: may name the figures.</param>
@@ -42,9 +50,10 @@ namespace DocumentExtraction.Domain.Documents
 
     /// <summary>One document's way through the pipeline.</summary>
     /// <param name="Document">As printed; null when nothing could be read.</param>
-    /// <param name="Reconciliation">Null when there was nothing to reconcile.</param>
+    /// <param name="Reconciliation">Null when there was nothing to reconcile, and for a statement.</param>
+    /// <param name="Statement">A statement's own check; null for other documents and for a statement without entries.</param>
     public sealed record DocumentPipelineResult(int SegmentIndex, ExtractedDocument? Document, ReconciliationResult? Reconciliation, GateDecision Decision,
-        IReadOnlyList<CheckFailure> Failures, IReadOnlyList<DecisionTrace> Trace);
+        IReadOnlyList<CheckFailure> Failures, IReadOnlyList<DecisionTrace> Trace, StatementReconciliation? Statement = null);
 
     /// <summary>Everything found in one file.</summary>
     public sealed record DocumentBundle(string FileName, int TotalPages, IReadOnlyList<DocumentSegment> Segments, IReadOnlyList<DocumentPipelineResult> Results);

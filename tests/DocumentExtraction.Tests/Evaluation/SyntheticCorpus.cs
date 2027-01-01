@@ -58,6 +58,7 @@ namespace DocumentExtraction.Tests.Evaluation
             yield return One("au-credit-note-negative", "AUS", 10, "table", Credit(true));
             yield return One("au-credit-note-positive", "AUS", 10, "table", Credit(false));
             yield return One("au-no-title", "AUS", 10, "table", Plain("EVAL-0001") with { Title = "" });
+            yield return One("au-summary-discount", "AUS", 10, "table", new Doc("EVAL-0026", 150, 13.5m, 148.5m, A, B) { Extra = new[] { ("Discount:", -15m) } });
             yield return One("au-freight", "AUS", 10, "table", new Doc("EVAL-0002", 150, 16, 176, A, B) { Extra = new[] { ("Freight:", 10m) } });
             yield return One("au-one-line", "AUS", 10, "table", new Doc("EVAL-0003", 100, 10, 110, A));
             var many = Enumerable.Range(1, 14).Select(n => new Item($"Sample Product {n}", n + 1, 5, (n + 1) * 5)).ToArray(); // 595.00
@@ -90,7 +91,7 @@ namespace DocumentExtraction.Tests.Evaluation
             var service = new Doc("EVAL-0012", 150, 15, 165, new Item("Office cleaning, October", 1, 100, 100), new Item("Window cleaning", 1, 50, 50));
             yield return new("au-service-amount-only", "AUS", 10, "service", BuildA4Pages(DrawAmountOnly(service)), new[] { service.Truth });
             yield return new("au-statement", "AUS", 10, "statement", BuildA4Pages(Statement()),
-                new[] { new TrueDocument("Statement", "ACC-001", new DateOnly(2026, 10, 14), 0, 275, Array.Empty<TrueLine>()) });
+                new[] { new TrueDocument("Statement", "ACC-001", new DateOnly(2026, 10, 14), 0, 275, new TrueLine[] { new(1, 165), new(1, 110), new(1, -110) }) });
             yield return new("au-letter", "AUS", 10, "not-financial", BuildA4Pages(Letter()), Array.Empty<TrueDocument>(), ShouldAccept: false);
             yield return new("au-scan", "AUS", 10, "scan", BuildA4Pages(new Page(Array.Empty<TextItem>(), null, new[] { new RectFill(60, 60, 475, 720, 0.9f, 0.9f, 0.9f) })),
                 new[] { plain.Truth });
@@ -116,6 +117,42 @@ namespace DocumentExtraction.Tests.Evaluation
                     Columns = new[] { "Artikel", "Beschreibung", "Menge", "Einzelpreis", "Betrag" }, SubTotalLabel = "Nettobetrag:", TaxLabel = "MwSt.:",
                     TotalLabel = "Gesamtbetrag:", Currency = "EUR ", Culture = "de-DE",
                 });
+            foreach (var item in Regions()) yield return item;
+        }
+
+        // Each country's own rules, without a rate in the request; the country is left out where the name says "found".
+        private static IEnumerable<EvaluationCase> Regions()
+        {
+            var goods = new RegionDocuments.Line[] { new("Sample Product A", 10, 10, 100), new("Sample Product B", 5, 13, 65) };
+            TrueDocument Sg(DateOnly date, decimal tax, decimal total) => new("Invoice", "EVAL-SG01", date, tax, total, new TrueLine[] { new(10, 100), new(5, 65) });
+            EvaluationCase Dated(string name, string? country, DateOnly date, int rate, decimal tax, bool shouldAccept = true) => new(name, country, null, "table",
+                RegionDocuments.Singapore(date, goods, new[] { ("Sub Total:", "165.00"), ($"GST @ {rate}%:", RegionDocuments.SgMoney(tax)), ("Total Amount:", RegionDocuments.SgMoney(165 + tax)) }),
+                new[] { Sg(date, tax, 165 + tax) }, shouldAccept);
+            yield return Dated("sg-7-last-day", "SG", new(2022, 12, 31), 7, 11.55m);
+            yield return Dated("sg-8-first-day", "SG", new(2023, 1, 1), 8, 13.20m);
+            yield return Dated("sg-8-last-day-found", null, new(2023, 12, 31), 8, 13.20m);
+            yield return Dated("sg-9-first-day-found", null, new(2024, 1, 1), 9, 14.85m);
+            yield return Dated("sg-9-too-early", "SG", new(2023, 12, 31), 9, 14.85m, shouldAccept: false);
+            yield return new("sg-zero-rated", "SG", null, "mixed-rate", RegionDocuments.Singapore(new(2026, 10, 14), new[] { goods[0] with { Mark = "SR" }, goods[1] with { Mark = "ZR" } },
+                new[] { ("Sub Total:", "165.00"), ("GST 9%:", "9.00"), ("Total Amount:", "174.00") }, taxColumn: true), new[] { Sg(new(2026, 10, 14), 9, 174) });
+
+            // 123.5 and 81.04 before rounding.
+            var food = new RegionDocuments.Line[] { new("サンプル洗剤", 5, 247, 1235, "10%"), new("サンプル茶", 1, 1013, 1013, "8%") };
+            EvaluationCase Jp(string name, string? country, decimal ten, decimal eight, bool shouldAccept = true) => new(name, country, null, "mixed-rate",
+                RegionDocuments.Japan(food, new[]
+                {
+                    ("小計", "¥2,248"), ("10%対象 ¥1,235 消費税", RegionDocuments.Yen(ten)), ("8%対象 ¥1,013 消費税", RegionDocuments.Yen(eight)), ("合計", RegionDocuments.Yen(2248 + ten + eight)),
+                }, taxColumn: true),
+                new[] { new TrueDocument("Invoice", "EVAL-JP01", new DateOnly(2026, 10, 14), ten + eight, 2248 + ten + eight, new TrueLine[] { new(5, 1235), new(1, 1013) }) }, shouldAccept);
+            yield return Jp("jp-rounded-down", "JP", 123, 81);
+            yield return Jp("jp-rounded-nearest-found", null, 124, 81);
+            yield return Jp("jp-rounded-up", "JP", 124, 82);
+            yield return Jp("jp-one-yen-off", "JP", 122, 81, shouldAccept: false);
+
+            yield return new("au-found", null, null, "table", TaxExclusiveSample(), new[] { Truth("SAMPLE-0001", 14, 31.40m, 345.40m, false, (5, 120), (2, 68), (3, 90), (4, 36)) });
+            // Nothing names a country, and 05/10 may be May or October.
+            yield return new("no-country-two-dates", null, null, "table", RegionDocuments.Singapore(new(2026, 10, 5), goods,
+                new[] { ("Sub Total:", "165.00"), ("Tax:", "9.90"), ("Total Amount:", "174.90") }, taxId: "", currency: "$"), new[] { Sg(new(2026, 10, 5), 9.90m, 174.90m) }, ShouldAccept: false);
         }
 
         private static Doc Plain(string number) => new(number, 150, 15, 165, A, B);

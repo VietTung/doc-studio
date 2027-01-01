@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+using DocumentExtraction.Regions;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using DocumentExtraction.Domain.Entities;
 using DocumentExtraction.Domain.Shared.Utilities.Library;
@@ -214,18 +215,19 @@ namespace DocumentExtraction.Processing
             }
         }
 
-        /// <summary>True when the country has its own culture and tax rates here.</summary>
-        public static bool IsKnownCountry(string? countryCode) =>
-            countryCode != null && ApplicationConstant.COUNTRY_CULTURE_INFOS.ContainsKey(countryCode);
+        /// <summary>True when there is a pack for the country: its own culture and tax rates.</summary>
+        public static bool IsKnownCountry(string? countryCode) => RegionPackRegistry.TryGet(countryCode, out var pack) && pack != RegionPackRegistry.Universal;
 
-        public static decimal GetCountryTaxRate(string countryCode, out decimal? additionalTaxRate)
+        /// <summary>The country's standard rate on a day, and the rate of its excise (WET in Australia), 0 where there is none.</summary>
+        /// <exception cref="InvalidCastException">There is no pack for the country.</exception>
+        public static decimal GetCountryTaxRate(string countryCode, DateOnly date, out decimal exciseRate)
         {
-            additionalTaxRate = null;
-            CultureInfo culture = ApplicationConstant.COUNTRY_CULTURE_INFOS.GetValueOrDefault(countryCode, CultureInfo.InvariantCulture);
-            if (culture == CultureInfo.InvariantCulture) throw new InvalidCastException($"Cannot find correct Culture info for found country code {countryCode}");
-            decimal taxRate = ApplicationConstant.DEFAULT_COUNTRY_TAX_RATE.GetValueOrDefault(culture, ApplicationConstant.DEFAULT_TAX_RATE.AUS);
-            additionalTaxRate = ApplicationConstant.SPECIAL_COUNTRY_TAX_RATE.GetValueOrDefault(culture, null);
-            return taxRate;
+            if (!IsKnownCountry(countryCode) || !RegionPackRegistry.TryGet(countryCode, out var pack))
+                throw new InvalidCastException($"Cannot find correct Culture info for found country code {countryCode}");
+            // A document without a date gets the rates of today.
+            if (date == default) date = DateOnly.FromDateTime(DateTime.UtcNow);
+            exciseRate = pack.ExciseRateOn(date);
+            return pack.StandardRateOn(date);
         }
         private static List<LineItem>? SumRecursive(List<LineItem> LineItems, decimal target, List<LineItem> partial)
         {

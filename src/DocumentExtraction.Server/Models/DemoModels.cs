@@ -5,6 +5,11 @@ using DocumentExtraction.Domain.DataTransfer;
 
 namespace DocumentExtraction.Server.Models
 {
+    /// <summary>A country in the studio's list.</summary>
+    /// <param name="StandardRate">Percent, today.</param>
+    /// <param name="IsResearched">Its rules were checked with the tax office.</param>
+    public sealed record DemoRegion(string Code, string Name, string? Currency, decimal StandardRate, IReadOnlyList<decimal> Rates, bool IsResearched);
+
     public sealed class DemoAutoDetectRequest
     {
         /// <summary>Base64 PDF bytes (without data-URL prefix).</summary>
@@ -29,6 +34,9 @@ namespace DocumentExtraction.Server.Models
         public int? TaxRate { get; set; }
         /// <summary>Country code (e.g. "AUS", "NZL", "DEU", "VN", "NB", "JP", "UK", "US"). Defaults to "AUS". Any other needs <see cref="TaxRate"/>.</summary>
         public string? Country { get; set; }
+        /// <summary>The pages of the document to read, the first page being 1. Left out: the file's first invoice, credit note or statement.</summary>
+        public int? StartPage { get; set; }
+        public int? EndPage { get; set; }
     }
 
     public sealed class DemoAutoExtractResponse

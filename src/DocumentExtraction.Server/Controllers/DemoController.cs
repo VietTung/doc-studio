@@ -3,6 +3,7 @@ using DocumentExtraction.Server.Models;
 using DocumentExtraction.Server.Services;
 using DocumentExtraction.Pipeline;
 using DocumentExtraction.Processing;
+using DocumentExtraction.Regions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -116,6 +117,15 @@ namespace DocumentExtraction.Server.Controllers
                 _logger.LogError(ex, "Error reconciling invoice");
                 return StatusCode(StatusCodes.Status500InternalServerError, new { message = $"Reconciliation failed: {ex.Message}" });
             }
+        }
+
+        /// <summary>The countries that can be chosen, with today's rates.</summary>
+        [HttpGet("regions")]
+        public IActionResult GetRegions()
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            return Ok(RegionPackRegistry.Countries.Select(p => new DemoRegion(p.Code, p.Name, p.Currency, p.StandardRateOn(today),
+                p.RatesOn(today).Where(r => !r.IsExcise).Select(r => r.RatePercent).Distinct().OrderByDescending(r => r).ToList(), p.IsResearched)));
         }
 
         [HttpGet("core-logics")]

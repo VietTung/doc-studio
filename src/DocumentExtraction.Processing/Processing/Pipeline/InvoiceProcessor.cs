@@ -78,7 +78,6 @@ namespace DocumentExtraction.Processing.Pipeline
                 //new CoreProcessor(5, abn, "TaxInclusiveCalculateUnitPrice", null)
         };
 
-        /// <summary>The <see cref="AutoCoreLogics"/> as processors, for an auto-processing request.</summary>
         /// <summary>
         /// True when the invoice may be exported without a person checking it: anything but an auto-processed invoice
         /// (the supplier's saved processors are trusted as before), or an auto-processed one at or over
@@ -87,8 +86,9 @@ namespace DocumentExtraction.Processing.Pipeline
         public static bool MeetsAcceptedConfidence(Invoice invoice, double acceptedConfidence) =>
             invoice.ProcessStatus != Invoice.ProcessStatusType.AutoProcessed || invoice.Confidence >= acceptedConfidence - 1e-9;
 
-        public static List<CoreProcessor> AutoProcessors() =>
-            AutoCoreLogics.Select((name, index) => new CoreProcessor { Id = index, KeyName = "Auto", ClassName = name, AdditionalParams = null }).ToList();
+        /// <summary>A country's strategies as processors, for an auto-processing request; <see cref="AutoCoreLogics"/> when none are given.</summary>
+        public static List<CoreProcessor> AutoProcessors(IReadOnlyList<string>? strategies = null) =>
+            (strategies ?? AutoCoreLogics).Select((name, index) => new CoreProcessor { Id = index, KeyName = "Auto", ClassName = name, AdditionalParams = null }).ToList();
 
         /// <summary>
         /// The invoice JSONs in one extraction file: one, or one per invoice of its internal extraction, or each entry of

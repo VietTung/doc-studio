@@ -34,6 +34,8 @@ export interface PDFMappingViewerProps {
     onDocumentLoad?: (info: { pageHeight: number; pageWidth: number; numPages: number }) => void;
     /** Other mapped regions to display read-only (e.g. sibling sections). */
     highlights?: HighlightRegion[];
+    /** 0-based page to turn to, each time it changes and when a document has loaded. */
+    page?: number;
     /** Disable drawing (view-only). */
     readOnly?: boolean;
     /** Initial zoom; "fit" tracks the container width. */
@@ -53,6 +55,7 @@ const PDFMappingViewer: React.FC<PDFMappingViewerProps> = ({
     onChange,
     onDocumentLoad,
     highlights = [],
+    page,
     readOnly = false,
     initialZoom = "fit",
     className,
@@ -117,6 +120,11 @@ const PDFMappingViewer: React.FC<PDFMappingViewerProps> = ({
             task.destroy();
         };
     }, [file]);
+
+    useEffect(() => {
+        const count = docRef.current?.numPages ?? 0;
+        if (page !== undefined && page < count) setPageIndex(page);
+    }, [page, docReady]);
 
     // ── Render current page ──────────────────────────────────────────────────
     const render = useCallback(async () => {

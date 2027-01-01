@@ -6,6 +6,7 @@ import { SAMPLE_PDFS } from "../../types/demo";
 import PDFMappingViewer from "../PDFViewer";
 import { AUTO_DETECT_COLORS, detectionToHighlights } from "../AutoDetect/AutoDetectionPanel";
 import { inspectDrawnRegion, loadSamplePdf, runAutoDetect, runFullPipeline } from "./actions";
+import { isInvoiceLike, selectedDocument } from "./derive";
 import { useStudioRuntime } from "./StudioContext";
 
 type ViewerMode = "detected" | "draw" | "clean";
@@ -27,6 +28,8 @@ const DocumentPanel: React.FC = () => {
   const setStage = useDemoStore((s) => s.setStage);
   const detection = useDemoStore((s) => s.detection);
   const extraction = useDemoStore((s) => s.extraction);
+  const documents = useDemoStore((s) => s.documents);
+  const opened = selectedDocument(documents);
   const regionInspect = useDemoStore((s) => s.regionInspect);
 
   const [viewerMode, setViewerMode] = useState<ViewerMode>("detected");
@@ -72,7 +75,7 @@ const DocumentPanel: React.FC = () => {
 
   const handleModeChange = (mode: ViewerMode) => {
     setViewerMode(mode);
-    if (mode === "detected" && !activeDetection && pdf && !detection.busy) {
+    if (mode === "detected" && !activeDetection && pdf && !detection.busy && isInvoiceLike(opened)) {
       runAutoDetect(api, emitEvent);
     }
   };
@@ -90,14 +93,14 @@ const DocumentPanel: React.FC = () => {
           <p className="ant-upload-drag-icon">
             <InboxOutlined />
           </p>
-          <p className="ant-upload-text">Drop any text-based invoice PDF here, or click to browse</p>
+          <p className="ant-upload-text">Drop any text-based invoice or statement PDF here, or click to browse</p>
           <p className="ant-upload-hint">
             Processed strictly in memory for this session - never uploaded to cloud storage or a database (max 10 MB).
           </p>
         </Upload.Dragger>
 
         <div className="flex flex-col gap-2">
-          <Typography.Text strong>Or try a synthetic sample invoice (one click):</Typography.Text>
+          <Typography.Text strong>Or try a synthetic sample (one click):</Typography.Text>
           <div className="grid grid-cols-1 gap-2">
             {SAMPLE_PDFS.map((s) => (
               <Card key={s.id} size="small" hoverable styles={{ body: { padding: "10px 12px" } }}>
@@ -208,6 +211,7 @@ const DocumentPanel: React.FC = () => {
           file={pdf.dataUri}
           value={viewerMode === "draw" ? regionInspect?.region ?? null : null}
           highlights={highlights}
+          page={opened ? opened.segment.pages.startPage - 1 : undefined}
           readOnly={viewerMode !== "draw"}
           onChange={(region, pageIndex) => inspectDrawnRegion(api, region, pageIndex, sliceType, emitEvent)}
           onDocumentLoad={(info) => setPdfPages(info.numPages)}

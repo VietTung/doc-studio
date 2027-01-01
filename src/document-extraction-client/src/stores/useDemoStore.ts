@@ -1,10 +1,12 @@
 import { create } from "zustand";
 import {
-  TAX_PRESETS,
+  DEFAULT_REGION,
   type AutoDetectDetection,
   type DemoAutoExtractResponse,
   type DemoProcessResponse,
+  type DocumentBundle,
   type RegionInspectionState,
+  type TaxRegion,
   type TemplateJson,
 } from "../types/demo";
 
@@ -26,6 +28,17 @@ export interface ScenarioDraft {
 }
 
 const SCENARIO_COLORS = ["blue", "green", "orange", "purple", "magenta", "cyan", "gold", "volcano"];
+
+export interface DocumentsState {
+  busy: boolean;
+  error: string | null;
+  bundle: DocumentBundle | null;
+  /** Index into the bundle's results. */
+  selected: number;
+  /** The country the bundle was made with. */
+  country: string | null;
+  elapsedMs: number | null;
+}
 
 export interface DetectionState {
   busy: boolean;
@@ -57,17 +70,24 @@ export interface ReconciliationState {
 
 interface DemoStoreState {
   stage: DemoStage;
-  taxPresetKey: string;
+  /** The chosen country's code; the server takes the rate of the document's date. */
+  country: string;
+  regions: TaxRegion[];
   pdf: PdfSessionFile | null;
+  documents: DocumentsState;
   detection: DetectionState;
   extraction: ExtractionState;
   reconciliation: ReconciliationState;
   regionInspect: RegionInspectionState | null;
 
   setStage: (stage: DemoStage) => void;
-  setTaxPresetKey: (key: string) => void;
+  setCountry: (country: string) => void;
+  setRegions: (regions: TaxRegion[]) => void;
   setPdf: (pdf: PdfSessionFile | null) => void;
   setPdfPages: (pages: number) => void;
+  patchDocuments: (patch: Partial<DocumentsState>) => void;
+  /** Opens another document of the file: what was read from the one before is cleared, the chosen scenarios stay. */
+  selectDocument: (index: number) => void;
   patchDetection: (patch: Partial<DetectionState>) => void;
   patchExtraction: (patch: Partial<ExtractionState>) => void;
   patchReconciliation: (patch: Partial<ReconciliationState>) => void;
@@ -77,6 +97,15 @@ interface DemoStoreState {
   removeScenario: (id: string) => void;
   reset: () => void;
 }
+
+const initialDocuments = (): DocumentsState => ({
+  busy: false,
+  error: null,
+  bundle: null,
+  selected: 0,
+  country: null,
+  elapsedMs: null,
+});
 
 const initialDetection = (): DetectionState => ({
   busy: false,
@@ -110,19 +139,23 @@ const initialReconciliation = (): ReconciliationState => ({
 
 export const useDemoStore = create<DemoStoreState>((set) => ({
   stage: "pdf",
-  taxPresetKey: TAX_PRESETS[0].key,
+  country: DEFAULT_REGION.code,
+  regions: [DEFAULT_REGION],
   pdf: null,
+  documents: initialDocuments(),
   detection: initialDetection(),
   extraction: initialExtraction(),
   reconciliation: initialReconciliation(),
   regionInspect: null,
 
   setStage: (stage) => set({ stage }),
-  setTaxPresetKey: (taxPresetKey) => set({ taxPresetKey }),
+  setCountry: (country) => set({ country }),
+  setRegions: (regions) => set({ regions }),
 
   setPdf: (pdf) =>
     set({
       pdf,
+      documents: initialDocuments(),
       detection: initialDetection(),
       extraction: initialExtraction(),
       reconciliation: initialReconciliation(),
@@ -131,6 +164,18 @@ export const useDemoStore = create<DemoStoreState>((set) => ({
 
   setPdfPages: (pages) =>
     set((s) => (s.pdf ? { pdf: { ...s.pdf, pages } } : s)),
+
+  patchDocuments: (patch) =>
+    set((s) => ({ documents: { ...s.documents, ...patch } })),
+
+  selectDocument: (selected) =>
+    set((s) => ({
+      documents: { ...s.documents, selected },
+      detection: initialDetection(),
+      extraction: initialExtraction(),
+      reconciliation: { ...initialReconciliation(), mode: s.reconciliation.mode, scenarios: s.reconciliation.scenarios },
+      regionInspect: null,
+    })),
 
   patchDetection: (patch) =>
     set((s) => ({ detection: { ...s.detection, ...patch } })),
@@ -179,6 +224,7 @@ export const useDemoStore = create<DemoStoreState>((set) => ({
     set({
       stage: "pdf",
       pdf: null,
+      documents: initialDocuments(),
       detection: initialDetection(),
       extraction: initialExtraction(),
       reconciliation: initialReconciliation(),

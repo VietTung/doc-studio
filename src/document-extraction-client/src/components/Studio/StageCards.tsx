@@ -2,8 +2,8 @@ import React, { useState } from "react";
 import { Alert, Button, Card, Descriptions, Empty, Modal, Space, Tag, Tooltip, Typography, theme } from "antd";
 import { DownloadOutlined, ExpandOutlined, RedoOutlined } from "@ant-design/icons";
 import { useDemoStore, type DemoStage } from "../../stores/useDemoStore";
-import { canReconcile, downloadJson, runAutoExtract, runReconcile } from "./actions";
-import { stageSummaries, type StageStatus, type StageSummary } from "./derive";
+import { canReconcile, downloadJson, runAutoExtract, runFullPipeline, runReconcile } from "./actions";
+import { isInvoiceLike, selectedDocument, stageSummaries, type StageStatus, type StageSummary } from "./derive";
 import { prettyJson } from "./shared";
 import { useStudioRuntime } from "./StudioContext";
 
@@ -20,11 +20,17 @@ const useStageOutput = (stage: DemoStage): { json: string | null; fileSuffix: st
   const d = useDemoStore((s) => s.detection);
   const x = useDemoStore((s) => s.extraction);
   const r = useDemoStore((s) => s.reconciliation);
+  const doc = selectedDocument(useDemoStore((s) => s.documents));
   if (stage === "pdf") {
     return {
       json: pdf ? JSON.stringify({ name: pdf.name, sizeBytes: pdf.sizeBytes, pages: pdf.pages, abns: d.abns }) : null,
       fileSuffix: "pdf",
     };
+  }
+  if (doc && !isInvoiceLike(doc)) {
+    return stage === "extraction"
+      ? { json: doc.result.document ? JSON.stringify(doc.result.document) : null, fileSuffix: "extraction" }
+      : { json: doc.result.statement ? JSON.stringify(doc.result.statement) : null, fileSuffix: "balance-check" };
   }
   if (stage === "extraction") {
     return {
@@ -50,15 +56,19 @@ const StageInspector: React.FC<{ summary: StageSummary | null; compact?: boolean
   const pdf = useDemoStore((s) => s.pdf);
   const x = useDemoStore((s) => s.extraction);
   const r = useDemoStore((s) => s.reconciliation);
+  const documents = useDemoStore((s) => s.documents);
+  const fromBundle = !isInvoiceLike(selectedDocument(documents));
 
   const rerun =
-    stage === "extraction"
+    fromBundle && stage !== "pdf"
+      ? () => runFullPipeline(api, emitEvent)
+      : stage === "extraction"
       ? () => runAutoExtract(api, emitEvent)
       : stage === "reconciliation"
         ? () => runReconcile(api, emitEvent)
         : null;
   const rerunDisabled =
-    stage === "extraction" ? !pdf || x.busy : stage === "reconciliation" ? !canReconcile() || r.busy : true;
+    documents.busy || (fromBundle ? !pdf : stage === "extraction" ? !pdf || x.busy : stage === "reconciliation" ? !canReconcile() || r.busy : true);
   const error = stage === "extraction" ? x.error : stage === "reconciliation" ? r.error : null;
 
   return (
@@ -74,7 +84,7 @@ const StageInspector: React.FC<{ summary: StageSummary | null; compact?: boolean
             <Button
               icon={<RedoOutlined />}
               onClick={rerun}
-              loading={stage === "extraction" ? x.busy : r.busy}
+              loading={documents.busy || (stage === "extraction" ? x.busy : r.busy)}
               disabled={rerunDisabled}
             >
               Rerun
@@ -140,7 +150,8 @@ const StageCards: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const setStage = useDemoStore((s) => s.setStage);
   const [inspectStage, setInspectStage] = useState<DemoStage | null>(null);
 
-  const summaries = stageSummaries(pdf, d, x, r);
+  const documents = useDemoStore((s) => s.documents);
+  const summaries = stageSummaries(pdf, d, x, r, documents);
   const toneColor = (tone?: string) =>
     tone === "good" ? token.colorSuccess : tone === "warn" ? token.colorWarning : tone === "bad" ? token.colorError : undefined;
 

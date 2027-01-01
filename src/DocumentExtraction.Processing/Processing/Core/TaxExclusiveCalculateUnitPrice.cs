@@ -102,8 +102,7 @@ namespace DocumentExtraction.Processing.Core
                         _logger.Warn($"Line item {lineItemIndicator} might not be accurate");
                         logBuilder.AppendWarning($"Line item {lineItemIndicator} might not be accurate - variance  {variance:0.####}");
                     }
-                    //Added discount and tax to total
-                    data.TotalTax += hasTax ? item.Tax : 0;
+                    // data.TotalTax stays the printed tax: Finalize compares the lines' tax with it.
                     //data.TotalDiscount += discount;
                     lineItemsDiscount += item.DiscountAmount;
                 }

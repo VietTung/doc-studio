@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DocumentExtraction.Domain\DocumentExtraction.Domain.csproj" />
+    <ProjectReference Include="..\..\src\DocumentExtraction.Regions\DocumentExtraction.Regions.csproj" />
     <ProjectReference Include="..\..\src\DocumentExtraction.Pdf\DocumentExtraction.Pdf.csproj" />
     <ProjectReference Include="..\..\src\DocumentExtraction.Processing\DocumentExtraction.Processing.csproj" />
     <ProjectReference Include="..\..\src\DocumentExtraction.Pipeline\DocumentExtraction.Pipeline.csproj" />

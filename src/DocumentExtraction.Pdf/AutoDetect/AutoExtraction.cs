@@ -7,6 +7,8 @@ using DocumentExtraction.Pdf.Template;
 using DocumentExtraction.Pdf.Template.CustomisedExtractors;
 using DocumentExtraction.Pdf.TemplateSelection;
 using DocumentExtraction.Domain.DataTransfer;
+using DocumentExtraction.Domain.Documents;
+using DocumentExtraction.Domain.Regions;
 using DocumentExtraction.Domain.Shared.DataTransfer;
 using DocumentExtraction.Domain.Shared.Helpers;
 
@@ -25,6 +27,15 @@ namespace DocumentExtraction.Pdf.AutoDetect
         PdfDocumentType Kind = PdfDocumentType.UNKNOWN)
     {
         public bool FoundTable => Table != null && Table.Rows.Count > 0;
+
+        /// <summary>The same document's tables on its later pages (<see cref="AutoExtraction.DetectDocument"/>).</summary>
+        public IReadOnlyList<DetectedTable> MoreTables { get; init; } = Array.Empty<DetectedTable>();
+
+        /// <summary>The page is in yen: its amounts have no cents.</summary>
+        public bool WholeAmounts { get; init; }
+
+        /// <summary>The tax per rate printed under the lines. It counts only in a country that has several rates (<see cref="AutoExtraction.ForRegion"/>).</summary>
+        public IReadOnlyList<TaxSubtotal> TaxSummary { get; init; } = Array.Empty<TaxSubtotal>();
     }
 
     /// <summary>Where an auto-extracted invoice's content came from.</summary>
@@ -41,7 +52,7 @@ namespace DocumentExtraction.Pdf.AutoDetect
     /// <summary>The outcome of auto-extraction: the detection, and the invoices read with it.</summary>
     /// <param name="Info">Why the result is what it is, when it isn't a plain engine success.</param>
     /// <param name="EngineLineCount">Line items the template engine read with the generated template (0 when it returned nothing).</param>
-    /// <param name="DetectorLineCount">Item rows with a price or a total that the detector saw on the detected page.</param>
+    /// <param name="DetectorLineCount">Item rows with a price or a total that the detector saw in the document.</param>
     public sealed record AutoExtractResult(
         AutoDetectResult Detection,
         AutoExtractSource Source,
@@ -50,10 +61,12 @@ namespace DocumentExtraction.Pdf.AutoDetect
         int EngineLineCount = 0,
         int DetectorLineCount = 0,
         IReadOnlyDictionary<Guid, LineTaxCells>? LineTaxCells = null,
-        int TaxRate = ApplicationConstant.DEFAULT_TAX_RATE.AUS)
+        int TaxRate = ApplicationConstant.DEFAULT_TAX_RATE.AUS,
+        IRegionPack? Pack = null)
     {
         /// <summary>The invoices in the internal extraction shape, with their line-item tax flags (plan extraction-shape-and-tax-flags).</summary>
-        public List<ExtractedInvoice> ExtractedInvoices() => InternalExtractionBuilder.From(Invoices, LineTaxCells, TaxRate / 100.0);
+        public List<ExtractedInvoice> ExtractedInvoices() => 
+            InternalExtractionBuilder.From(Invoices, LineTaxCells, TaxRate / 100.0, Pack, Invoices.Count == 1 ? Detection.TaxSummary : null);
     }
 
     /// <summary>
@@ -82,7 +95,8 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 ? HeaderFieldDetector.Detect(reader, pageIndex, table, kind).ToList()
                 : new List<DetectedHeaderField>();
 
-            var template = AutoTemplateBuilder.Build(table, fields, docType);
+            // Only a horizontal table can be a template: the engine reads rows.
+            var template = AutoTemplateBuilder.Build(table is { Layout: TableLayout.Horizontal } ? table : null, fields, docType);
 
             // The engine skips a page without a supplier ABN. It accepts one given as the section's text.
             string? knownAbn = NormaliseAbn(abn);
@@ -99,12 +113,93 @@ namespace DocumentExtraction.Pdf.AutoDetect
             {
                 if (fields.Any(f => f.Field == field)) continue;
                 if (field == HeaderField.SupplierAbn && knownAbn != null) continue;
-                warnings.Add($"{Describe(field)} was not found on this page.");
+                warnings.Add(NotFound(field));
             }
             foreach (string item in template.NotRepresentable) warnings.Add("Detected but not put in the template: " + item + ".");
 
-            return new AutoDetectResult(pageIndex, table, fields, template, warnings, kind);
+            var rows = pageIndex < reader.GetPageCount() ? LineItemTableDetector.BuildRows(reader.ExtractWordInfos(pageIndex)) : new List<LineItemTableDetector.Row>();
+            bool wholeAmounts = EastAsianText.HasWholeAmounts(rows);
+            // A table that doesn't check out may be the totals themselves.
+            float bottom = ChecksOut(table) ? table!.TableRegion.Y : float.MaxValue;
+            return new AutoDetectResult(pageIndex, table, fields, template, warnings, kind)
+            {
+                WholeAmounts = wholeAmounts,
+                TaxSummary = TaxSummaryDetector.Detect(rows.Where(r => r.Y < bottom), wholeAmounts),
+            };
         }
+
+        /// <summary>
+        /// What one document of several pages holds: the first page with a table that checks out is the one the template is
+        /// made from, later tables are added to it, and the totals are those printed at or after the last table.
+        /// </summary>
+        /// <param name="pageAt">The detection of a page (0-based in the file), when the caller already has it.</param>
+        public static AutoDetectResult DetectDocument(IPdfTextReader reader, PdfPages pages, Func<int, AutoDetectResult>? pageAt = null)
+        {
+            pageAt ??= index => Detect(reader, index);
+            var all = Enumerable.Range(pages.First, Math.Max(1, pages.Count)).Select(pageAt).ToList();
+            if (all.Count == 1) return all[0];
+
+            var main = all.FirstOrDefault(p => ChecksOut(p.Table)) ?? all.FirstOrDefault(p => p.FoundTable) ?? all[0];
+            // On a page without a table the totals or the terms can pass for one, so a later table has to check out too,
+            // or be the next page of a list that has no quantities to check.
+            var later = all.Where(p => p.PageIndex > main.PageIndex
+                && (ChecksOut(p.Table) || (p.FoundTable && p.Table!.Layout == TableLayout.ServiceBlock && main.Table?.Layout == TableLayout.ServiceBlock))).ToList();
+            int lastTable = later.Count > 0 ? later[^1].PageIndex : main.PageIndex;
+
+            var fields = new List<DetectedHeaderField>();
+            foreach (var field in Enum.GetValues<HeaderField>().Where(f => !HeaderFieldDetector.IsTotal(f)))
+            {
+                var hit = all.OrderBy(p => p == main ? 0 : 1).SelectMany(p => p.HeaderFields).FirstOrDefault(f => f.Field == field);
+                if (hit != null) fields.Add(hit);
+            }
+            IReadOnlyList<DetectedHeaderField> Totals(AutoDetectResult page)
+            {
+                var found = page.HeaderFields;
+                if (!ChecksOut(page.Table) && found.All(f => f.Field != HeaderField.TotalAmount)) found = HeaderFieldDetector.Detect(reader, page.PageIndex, null, page.Kind);
+                return found.Where(f => HeaderFieldDetector.IsTotal(f.Field)).ToList();
+            }
+            var totals = all.Where(p => p.PageIndex >= lastTable).Select(Totals).FirstOrDefault(t => t.Any(f => f.Field == HeaderField.TotalAmount));
+            fields.AddRange(totals ?? main.HeaderFields.Where(f => HeaderFieldDetector.IsTotal(f.Field)));
+
+            // What is missing on the main page may stand on another one.
+            var warnings = main.Warnings.Where(w => !fields.Any(f => w == NotFound(f.Field))).ToList();
+            var kind = all.Select(p => p.Kind).FirstOrDefault(k => k != PdfDocumentType.UNKNOWN, PdfDocumentType.UNKNOWN);
+            return main with
+            {
+                HeaderFields = fields, Kind = kind, Warnings = warnings, MoreTables = later.Select(p => p.Table!).ToList(),
+                TaxSummary = all.Where(p => p.PageIndex >= lastTable).Select(p => p.TaxSummary).FirstOrDefault(s => s.Count > 0) ?? Array.Empty<TaxSubtotal>(),
+            };
+        }
+
+        /// <summary>
+        /// The detection as a country's documents are read. Where tax is checked by rate, a total tax that was not found, or is
+        /// only that of one rate, becomes the sum of the printed ones; elsewhere the summary per rate is not used.
+        /// </summary>
+        public static AutoDetectResult ForRegion(AutoDetectResult detection, IRegionPack pack, DateOnly date)
+        {
+            if (detection.TaxSummary.Count == 0) return detection;
+            if (!pack.TaxesByRate) return detection with { TaxSummary = Array.Empty<TaxSubtotal>() };
+
+            var rules = pack.RatesOn(date).Where(r => !r.IsExcise).ToList();
+            var summary = detection.TaxSummary.Select(s => rules.Any(r => r.Code == s.Code && r.RatePercent == s.RatePercent) ? s
+                : s with { Code = rules.FirstOrDefault(r => r.RatePercent == s.RatePercent)?.Code ?? "TAX" }).ToList();
+            var fields = detection.HeaderFields.ToList();
+            var taxes = summary.Where(s => s.RatePercent != 0).Select(s => s.TaxAmount).OfType<decimal>().ToList();
+            int at = fields.FindIndex(f => f.Field == HeaderField.TotalTax);
+            decimal? read = at < 0 ? null : (decimal?)LineItemTableDetector.ParseNumber(fields[at].Value);
+            if (taxes.Count > 0 && (read == null || (taxes.Count > 1 && taxes.Contains(read.Value))))
+            {
+                string sum = taxes.Sum().ToString(detection.WholeAmounts ? "0" : "0.00", CultureInfo.InvariantCulture);
+                if (at >= 0) fields[at] = fields[at] with { Value = sum };
+                else fields.Add(new DetectedHeaderField(HeaderField.TotalTax, "Sum of the tax per rate", sum, RectangleF.Empty) { PageIndex = detection.PageIndex });
+            }
+            return detection with { TaxSummary = summary, HeaderFields = fields };
+        }
+
+        /// <summary>True when most of the table's rows that can be checked multiply out.</summary>
+        internal static bool ChecksOut(DetectedTable? table) => table is { PassedRows: > 0 } && table.PassedRows >= 0.8 * table.CheckableRows;
+
+        private static string NotFound(HeaderField field) => $"{Describe(field)} was not found on this page.";
 
         /// <summary>
         /// Detects on the first page, then runs the template engine over the whole document with the generated
@@ -119,19 +214,36 @@ namespace DocumentExtraction.Pdf.AutoDetect
         /// own table search doesn't replace the detected rectangle. Saved templates don't get this today
         /// (see <see cref="GeneratedTemplateExtractor"/>).
         /// </param>
+        /// <param name="pages">One document's pages (<see cref="AttachmentSegmenter"/>); the result is then one invoice at most. Null: the whole file, detected on its first page.</param>
+        /// <param name="detected">What <see cref="DetectDocument"/> found on <paramref name="pages"/>, when the caller already has it.</param>
+        /// <param name="pack">The document's country, for the rates its lines may have.</param>
         public static AutoExtractResult Extract(byte[] pdf, int taxRate = ApplicationConstant.DEFAULT_TAX_RATE.AUS, CultureInfo? culture = null,
-            string? abn = null, bool honourTemplateSettings = true, CancellationToken cancellationToken = default)
+            string? abn = null, bool honourTemplateSettings = true, CancellationToken cancellationToken = default,
+            PdfPages? pages = null, AutoDetectResult? detected = null, IRegionPack? pack = null)
         {
             AutoDetectResult detection;
-            using (var reader = PdfReaders.Open(pdf, ReaderOptions))
-                detection = Detect(reader, 0, "INVOICE", abn);
+            if (detected != null) detection = detected;
+            else
+                using (var reader = PdfReaders.Open(pdf, ReaderOptions))
+                    detection = pages is { } document ? DetectDocument(reader, document) : Detect(reader, 0, "INVOICE", abn);
+            culture ??= CultureInfo.GetCultureInfo("en-AU");
 
             if (!detection.FoundTable)
                 return new AutoExtractResult(detection, AutoExtractSource.None, Array.Empty<InvoiceCTB>(), "No line-items table was found, so there is nothing to extract.");
 
             var (fromDetector, detectorCells) = FromDetector(detection, culture);
+            bool? pricesWithTax = FillFreightAndDiscount(fromDetector, detection, taxRate);
+            SetKind(fromDetector, detection.Kind);
             int detectorLines = PricedLines(fromDetector);
             int engineLines = 0;
+            if (detection.Table!.Layout != TableLayout.Horizontal || detection.MoreTables.Any(t => t.Layout != TableLayout.Horizontal))
+                return new AutoExtractResult(detection, AutoExtractSource.Detector, new[] { fromDetector },
+                    detection.Table.Layout == TableLayout.Transposed ? "The field names stand down the side of the table, so the detector read it."
+                        : "The lines have no quantity and price columns, so the detector read them.", 0, detectorLines, detectorCells, taxRate, pack);
+
+            if (detection.WholeAmounts)
+                return new AutoExtractResult(detection, AutoExtractSource.Detector, new[] { fromDetector },
+                    "The template engine knows an amount by its cents, and yen have none, so the detector read the lines.", 0, detectorLines, detectorCells, taxRate, pack);
 
             // The engine gets its own copy, made the way a saved template is loaded, so nothing it changes on the
             // template reaches the one returned to the caller.
@@ -147,15 +259,23 @@ namespace DocumentExtraction.Pdf.AutoDetect
             try
             {
                 using var stream = new MemoryStream(pdf);
-                using var extractor = new GeneratedTemplateExtractor(template, stream, honourTemplateSettings, honourTemplateSettings ? ReaderOptions : null)
+                var options = honourTemplateSettings ? ReaderOptions : pages != null ? PdfReaders.DefaultOptions : null;
+                using var extractor = new GeneratedTemplateExtractor(template, stream, honourTemplateSettings, pages == null ? options : options! with { Pages = pages })
                 {
                     TaxRate = taxRate,
-                    CultureInfo = culture ?? CultureInfo.GetCultureInfo("en-AU"),
+                    CultureInfo = culture,
+                    OneDocument = pages is { Count: > 1 },
+                    DocumentNumber = detectedNumber,
+                    FirstTablePage = pages is { } range ? detection.PageIndex - range.First : 0,
                 };
                 var result = extractor.ExtractPDF(cancellationToken);
                 var invoices = result.invoices?.ToList() ?? new List<InvoiceCTB>();
                 engineLines = invoices.Sum(i => i.InvoiceDetails?.Count ?? 0);
-                if (result.IsSuccess && engineLines >= detectorLines && engineLines > 0)
+                // Lines that add up to the total look tax-inclusive to the engine, which doesn't know of a discount as large as
+                // the tax (150 + 15 tax - 15 discount): it then takes tax out of prices that have none.
+                bool wrongBasis = fromDetector.TotalDiscount != 0 && pricesWithTax == false && invoices.Count == 1
+                    && !Near(invoices[0].InvoiceDetails.Sum(d => d.TaxExclusiveTotal), fromDetector.InvoiceDetails.Sum(d => d.SubTotal));
+                if (result.IsSuccess && engineLines >= detectorLines && engineLines > 0 && (pages == null || invoices.Count == 1) && !wrongBasis)
                 {
                     if (placeholderAbn) foreach (var invoice in invoices.Where(i => i.SupplierABN == PlaceholderAbn)) invoice.SupplierABN = string.Empty;
                     // The engine widens the ABN region when it reads it and can bring a neighbouring line along
@@ -164,12 +284,20 @@ namespace DocumentExtraction.Pdf.AutoDetect
                     if (detectedAbn != null) foreach (var invoice in invoices) invoice.SupplierABN = detectedAbn;
                     // The engine is let through without an invoice number (see GeneratedTemplateExtractor).
                     foreach (var invoice in invoices.Where(i => string.IsNullOrWhiteSpace(i.InvoiceNumber))) invoice.InvoiceNumber = detectedNumber ?? string.Empty;
-                    FillDates(invoices, detection, culture ?? CultureInfo.GetCultureInfo("en-AU"));
-                    if (invoices.Count == 1) FillTotals(invoices[0], detection);
+                    FillDates(invoices, detection, culture);
+                    if (invoices.Count == 1)
+                    {
+                        FillTotals(invoices[0], detection);
+                        FillFreightAndDiscount(invoices[0], detection, taxRate);
+                    }
+                    if (pages is { First: > 0 } offset)
+                        foreach (var invoice in invoices) invoice.ImageFilePath = offset.First.ToString(CultureInfo.InvariantCulture);
                     foreach (var invoice in invoices) SetKind(invoice, detection.Kind);
-                    return new AutoExtractResult(detection, AutoExtractSource.Engine, invoices, "Success", engineLines, detectorLines, extractor.LineTaxCells, taxRate);
+                    return new AutoExtractResult(detection, AutoExtractSource.Engine, invoices, "Success", engineLines, detectorLines, extractor.LineTaxCells, taxRate, pack);
                 }
-                engineInfo = result.IsSuccess && engineLines > 0
+                engineInfo = wrongBasis
+                    ? "The template engine took tax out of the prices, but the printed totals show they have none."
+                    : result.IsSuccess && engineLines > 0
                     ? $"The template engine read {engineLines} line item(s) with the generated template, but the detector sees {detectorLines} on the page."
                     : result.IsSuccess
                     ? "The template engine accepted the generated template but read no line items with it."
@@ -181,13 +309,12 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 engineInfo = "The template engine failed with the generated template: " + ex.Message;
             }
 
-            SetKind(fromDetector, detection.Kind);
             return new AutoExtractResult(detection, AutoExtractSource.Detector, new[] { fromDetector },
-                engineInfo + " These line items are the detector's own reading of the table, not the engine's.", engineLines, detectorLines, detectorCells, taxRate);
+                engineInfo + " These line items are the detector's own reading of the table, not the engine's.", engineLines, detectorLines, detectorCells, taxRate, pack);
         }
 
         /// <summary>
-        /// The line items the detector reads on the page that the engine would keep: the measure an engine result is
+        /// The line items the detector reads in the document that the engine would keep: the measure an engine result is
         /// held against (here, and by the template selector's score). 0 when no table was found.
         /// </summary>
         public static int DetectorLineCount(AutoDetectResult detection) =>
@@ -224,6 +351,10 @@ namespace DocumentExtraction.Pdf.AutoDetect
             HeaderField.DueDate => "The due date",
             _ => "The invoice total",
         };
+
+        /// <summary>The printed invoice date; null when there is none or it is no date in this culture.</summary>
+        public static DateOnly? IssueDate(AutoDetectResult detection, CultureInfo culture) =>
+            DateTimeHelper.TryParseDate(detection.HeaderFields.FirstOrDefault(f => f.Field == HeaderField.InvoiceDate)?.Value, culture, out var date) ? date : null;
 
         /// <summary>
         /// The detector's dates where the engine fell back to its defaults: today for an invoice date it couldn't read, the
@@ -274,6 +405,55 @@ namespace DocumentExtraction.Pdf.AutoDetect
         }
 
         /// <summary>
+        /// Freight and a discount printed among the totals, when the printed figures prove what they are: the lines less the
+        /// discount, with the freight and the tax, give the total. Tax on the freight is told from the printed tax. Anything
+        /// else is left alone, and the totals then don't balance: a person looks at it. A "total discount" that sums up the
+        /// lines' own discounts proves nothing, as the lines are after them.
+        /// </summary>
+        /// <returns>Whether the lines' prices include tax; null when nothing was proven.</returns>
+        internal static bool? FillFreightAndDiscount(InvoiceCTB invoice, AutoDetectResult detection, int taxRate)
+        {
+            double Detected(HeaderField f) => LineItemTableDetector.ParseNumber(detection.HeaderFields.FirstOrDefault(x => x.Field == f)?.Value ?? string.Empty) ?? 0;
+            double total = Detected(HeaderField.TotalAmount), tax = Detected(HeaderField.TotalTax), rate = taxRate / 100.0;
+            double freight = Math.Max(0, Detected(HeaderField.Freight)), discount = Math.Abs(Detected(HeaderField.Discount)); // printed with a minus or without
+            if (total <= 0 || invoice.TaxExclusiveFreight != 0 || invoice.TaxInclusiveFreight != 0 || invoice.TotalDiscount != 0) return null;
+            double lines = FromDetector(detection).Invoice.InvoiceDetails.Sum(d => d.SubTotal != 0 ? d.SubTotal : d.TaxInclusiveTotal);
+
+            return (freight > 0 && discount > 0 ? Fit(freight, discount) : null) ?? (freight > 0 ? Fit(freight, 0) : null) ?? (discount > 0 ? Fit(0, discount) : null);
+
+            bool? Fit(double freight, double discount)
+            {
+                // Tax in whole yen is up to one off, and not more than that.
+                bool Near(double a, double b) => Math.Abs(a - b) <= (detection.WholeAmounts ? 1.01 : 0.05);
+                double goods = lines - discount;
+                bool withTax = false;
+                // Without tax: goods + freight + tax = total.
+                if (Near(goods + freight + tax, total))
+                {
+                    if (freight > 0)
+                    {
+                        // The discount comes off before the tax, or after it: then the tax is that on the full lines.
+                        bool taxed = Near(tax, rate * (goods + freight)) || Near(tax, rate * (lines + freight));
+                        if (!taxed && !Near(tax, rate * goods) && !Near(tax, rate * lines)) return null;
+                        (invoice.TaxExclusiveFreight, invoice.TaxInclusiveFreight) = (freight, taxed ? Math.Round(freight * (1 + rate), 2) : freight);
+                    }
+                }
+                // With tax: goods + freight = total, which includes the tax.
+                else if (tax > 0 && Near(goods + freight, total) && Near(tax, total * rate / (1 + rate)))
+                {
+                    if (freight > 0) (invoice.TaxExclusiveFreight, invoice.TaxInclusiveFreight) = (Math.Round(freight / (1 + rate), 2), freight);
+                    discount = Math.Round(discount / (1 + rate), 2);
+                    withTax = true;
+                }
+                else return null;
+
+                // The engine doesn't know the discount and may have put its own sums in place of the printed totals.
+                if (discount > 0) (invoice.TotalDiscount, invoice.TotalAmount, invoice.TotalTax) = (discount, total, tax);
+                return withTax;
+            }
+        }
+
+        /// <summary>
         /// True when the engine's invoice total is its own line sum (what it puts there once a read total is more than 10%
         /// away from the lines): the total can't be told from the lines, so a printed one is worth more.
         /// </summary>
@@ -286,10 +466,35 @@ namespace DocumentExtraction.Pdf.AutoDetect
         /// <summary>An invoice built from the detector's rows and header fields, for when the engine returns nothing.</summary>
         private static (InvoiceCTB Invoice, Dictionary<Guid, LineTaxCells> Cells) FromDetector(AutoDetectResult detection, CultureInfo? culture = null)
         {
-            var table = detection.Table!;
             string Header(HeaderField f) => detection.HeaderFields.FirstOrDefault(x => x.Field == f)?.Value ?? string.Empty;
             double Number(HeaderField f) => LineItemTableDetector.ParseNumber(Header(f)) ?? 0;
 
+            var cells = new Dictionary<Guid, LineTaxCells>();
+            var details = new List<InvoiceDetail>();
+            foreach (var table in detection.MoreTables.Prepend(detection.Table!)) AddLines(table, details, cells);
+
+            var invoice = new InvoiceCTB
+            {
+                DocumentType = PdfDocumentType.INVOICE.ToString(),
+                SupplierABN = Header(HeaderField.SupplierAbn),
+                InvoiceNumber = Header(HeaderField.InvoiceNumber),
+                TotalLines = Number(HeaderField.SubTotal),
+                TotalTax = Number(HeaderField.TotalTax),
+                TotalAmount = Number(HeaderField.TotalAmount),
+                ImageFilePath = detection.PageIndex.ToString(CultureInfo.InvariantCulture),
+                InvoiceDetails = details,
+            };
+            culture ??= CultureInfo.GetCultureInfo("en-AU");
+            if (DateTimeHelper.TryParseDate(Header(HeaderField.InvoiceDate), culture, out var date))
+                invoice.InvoiceDate = date;
+            // The engine's rule: no due date, or one before the invoice date, means the invoice date.
+            invoice.PromisedDate = DateTimeHelper.TryParseDate(Header(HeaderField.DueDate), culture, out var due)
+                && due >= invoice.InvoiceDate ? due : invoice.InvoiceDate;
+            return (invoice, cells);
+        }
+
+        private static void AddLines(DetectedTable table, List<InvoiceDetail> details, Dictionary<Guid, LineTaxCells> cells)
+        {
             int Column(params string[] fields) => fields
                 .Select(name => table.ColumnFor(name)?.Index ?? -1).FirstOrDefault(i => i >= 0, -1);
             int code = Column("ProductCode"), description = Column("Description"), quantity = Column("Quantity"), unit = Column("Measurement");
@@ -302,12 +507,10 @@ namespace DocumentExtraction.Pdf.AutoDetect
             int discount = Column("Discount");
             string? discountHeader = discount >= 0 ? table.Columns[discount].Header : null;
             string? specialHeader = special >= 0 ? table.Columns[special].Header : null;
-            var cells = new Dictionary<Guid, LineTaxCells>();
 
             string Text(IReadOnlyList<string> row, int i) => i >= 0 ? row[i] : string.Empty;
             double Value(IReadOnlyList<string> row, int i) => i >= 0 ? LineItemTableDetector.ParseNumber(row[i]) ?? 0 : 0;
 
-            var details = new List<InvoiceDetail>();
             foreach (var row in table.Rows)
             {
                 // Continuation lines (a description wrapped onto a second line) carry no numbers: fold them into the item above.
@@ -336,31 +539,15 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 // A tax column printing an amount ("4.55", not "GST" or "10%") gives the line's tax.
                 if (tax >= 0 && !Text(row, tax).Contains('%') && LineItemTableDetector.ParseNumber(Text(row, tax)) is double taxAmount)
                     detail.TaxBasisAmount = taxAmount;
+                // An amount without a quantity and a price is calculated as one of it, and marked: nothing on the line confirms it.
+                bool amountOnly = table.Layout == TableLayout.ServiceBlock && detail.Quantity == 0 && detail.TaxExclusiveUnitPrice == 0;
+                if (amountOnly) (detail.Quantity, detail.TaxExclusiveUnitPrice) = (1, detail.SubTotal);
                 details.Add(detail);
                 if (tax >= 0 || special >= 0 || discount >= 0 || total >= 0)
                     cells[detail.UID] = new LineTaxCells(tax >= 0 ? Text(row, tax).Trim() : null, special >= 0 ? Text(row, special).Trim() : null, specialHeader,
                         totalInc >= 0 ? Text(row, totalInc).Trim() : null, discount >= 0 ? Text(row, discount).Trim() : null, discountHeader,
-                        total >= 0 ? Text(row, total).Trim() : null);
+                        total >= 0 ? Text(row, total).Trim() : null, amountOnly);
             }
-
-            var invoice = new InvoiceCTB
-            {
-                DocumentType = PdfDocumentType.INVOICE.ToString(),
-                SupplierABN = Header(HeaderField.SupplierAbn),
-                InvoiceNumber = Header(HeaderField.InvoiceNumber),
-                TotalLines = Number(HeaderField.SubTotal),
-                TotalTax = Number(HeaderField.TotalTax),
-                TotalAmount = Number(HeaderField.TotalAmount),
-                ImageFilePath = detection.PageIndex.ToString(CultureInfo.InvariantCulture),
-                InvoiceDetails = details,
-            };
-            culture ??= CultureInfo.GetCultureInfo("en-AU");
-            if (DateTimeHelper.TryParseDate(Header(HeaderField.InvoiceDate), culture, out var date))
-                invoice.InvoiceDate = date;
-            // The engine's rule: no due date, or one before the invoice date, means the invoice date.
-            invoice.PromisedDate = DateTimeHelper.TryParseDate(Header(HeaderField.DueDate), culture, out var due)
-                && due >= invoice.InvoiceDate ? due : invoice.InvoiceDate;
-            return (invoice, cells);
         }
     }
 
@@ -375,6 +562,12 @@ namespace DocumentExtraction.Pdf.AutoDetect
     public sealed class GeneratedTemplateExtractor : CustomisedInvoiceExtractor
     {
         private readonly bool _honourTemplateSettings;
+
+        /// <summary>All pages belong to one document: each gets <see cref="DocumentNumber"/>, which is how the engine joins pages.</summary>
+        public bool OneDocument { get; init; }
+        public string? DocumentNumber { get; init; }
+        /// <summary>The page the template was made from; earlier ones have no line items.</summary>
+        public int FirstTablePage { get; init; }
 
         /// <param name="readerOptions">
         /// Options for the readers the engine opens, here and in its detector. Null: what saved templates use
@@ -407,13 +600,18 @@ namespace DocumentExtraction.Pdf.AutoDetect
         protected override string exInvoiceNumber(int pageIndex, InvoiceSection section, out bool isByPassCheckingEmptyInvoiceNumber)
         {
             string number = base.exInvoiceNumber(pageIndex, section, out isByPassCheckingEmptyInvoiceNumber);
+            if (OneDocument)
+            {
+                isByPassCheckingEmptyInvoiceNumber = true;
+                return DocumentNumber ?? string.Empty;
+            }
             if (_honourTemplateSettings && string.IsNullOrWhiteSpace(number)) isByPassCheckingEmptyInvoiceNumber = true;
             return number;
         }
 
         protected override InvoiceDetailsExtractor GetDetailsExtractor() =>
             _honourTemplateSettings
-                ? new GeneratedDetailsExtractor(_template.RootSection, GetTextExtractor(), _detector, TaxRate, _template)
+                ? new GeneratedDetailsExtractor(_template.RootSection, GetTextExtractor(), _detector, TaxRate, _template) { FirstTablePage = FirstTablePage }
                 : base.GetDetailsExtractor();
     }
 
@@ -425,6 +623,9 @@ namespace DocumentExtraction.Pdf.AutoDetect
     {
         public GeneratedDetailsExtractor(InvoiceSection root, IPdfTextReader reader, IInvoiceDetector detector, int taxRate, InvoicePageTemplate template)
             : base(root, reader, detector, taxRate, template) { }
+
+        /// <summary>The page the details rectangle was detected on.</summary>
+        public int FirstTablePage { get; init; }
 
         protected override bool RowSearchTakesLowestLine => true;
 
@@ -443,13 +644,14 @@ namespace DocumentExtraction.Pdf.AutoDetect
         /// </summary>
         public override IList<InvoiceDetail> ExtractDetails(int pageIndex)
         {
-            if (pageIndex == 0 || section?.Region == null || section.Region.IsEmpty || textExtractor == null) return base.ExtractDetails(pageIndex);
+            if (pageIndex < FirstTablePage) return new List<InvoiceDetail>();
+            if (pageIndex == FirstTablePage || section?.Region == null || section.Region.IsEmpty || textExtractor == null) return base.ExtractDetails(pageIndex);
             DetectedTable? table;
             try { table = LineItemTableDetector.Detect(textExtractor, pageIndex); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { table = null; }
             // Only a confidently found table: on a page without one the detector can take the totals and terms block for
             // a table (seen at Medium confidence), and its rows would be read as items.
-            if (table == null || table.Rows.Count == 0 || table.Confidence != DetectionConfidence.High) return base.ExtractDetails(pageIndex);
+            if (table is not { Rows.Count: > 0, Confidence: DetectionConfidence.High, Layout: TableLayout.Horizontal }) return base.ExtractDetails(pageIndex);
 
             var first = section.Region.RectangleF;
             var here = table.TableRegion;

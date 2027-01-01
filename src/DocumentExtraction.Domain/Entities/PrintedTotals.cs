@@ -3,7 +3,8 @@ namespace DocumentExtraction.Domain.Entities
     /// <summary>One line's own figures as extraction read them. A quantity or price of 0 was not read; the total is null then.</summary>
     /// <param name="HasDiscount">The line prints a discount. The engine also makes one up when a total is lower than quantity x price.</param>
     /// <param name="DiscountKindUnknown">The discount is a percentage or an amount, and nothing on the line tells which.</param>
-    public sealed record PrintedLine(decimal Quantity, decimal UnitPrice, decimal? LineTotal, bool HasDiscount, bool DiscountKindUnknown = false);
+    /// <param name="AmountOnly">The line prints an amount alone, so nothing on it confirms the amount.</param>
+    public sealed record PrintedLine(decimal Quantity, decimal UnitPrice, decimal? LineTotal, bool HasDiscount, bool DiscountKindUnknown = false, bool AmountOnly = false);
 
     /// <summary>
     /// The invoice's own totals as extraction read them, kept unchanged while the strategies overwrite the invoice's

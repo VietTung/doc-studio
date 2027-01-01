@@ -36,7 +36,7 @@ namespace DocumentExtraction.Domain.Mapping
         private static bool IsNo(string text) => text.Trim('-', ' ').Length == 0 || Has(text, ApplicationConstant.NON_TAX_KEYWORD) || Has(text, NoMarks);
 
         // A plain number: an optional currency, sign or brackets around digits, an optional trailing percent.
-        private static readonly Regex Numeric = new(@"^\(?-?\s*(?:[A-Z]{0,3}\$)?\s*-?(?=[\d.,]*\d)(?:\d[\d,]*)?(?:\.\d+)?\s*-?\)?\s*(%)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Numeric = new(@"^\(?-?\s*(?:[A-Z]{0,3}\$|\u00A5)?\s*-?(?=[\d.,]*\d)(?:\d[\d,]*)?(?:\.\d+)?\s*-?\)?\s*(%)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         public static decimal ReadTax(string? taxString, LineItem item, string countryCode = ApplicationConstant.COUNTRY_CODES.AUSTRALIA)
         {

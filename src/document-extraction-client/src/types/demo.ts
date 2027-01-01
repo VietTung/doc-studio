@@ -169,6 +169,100 @@ export interface DemoAutoExtractResponse {
   extractionJson?: string | null;
 }
 
+// ── One file, several documents: POST /v1/documents/extract ─────────────────
+export type DocumentKind = "Unknown" | "Invoice" | "CreditNote" | "Statement";
+export type GateDecision = "Accepted" | "AcceptedNeedsConfirmation" | "EscalateToAi" | "ManualReview" | "Ignored";
+
+/** 1-based, the last page included. */
+export interface PageRange {
+  startPage: number;
+  endPage: number;
+}
+
+export interface Extracted<T> {
+  value: T;
+  rawText?: string | null;
+  page: number;
+}
+
+export interface ServicePeriod {
+  start: string;
+  end: string;
+}
+
+interface ExtractedDocumentBase {
+  kind: DocumentKind;
+  pages: PageRange;
+  issuer?: { name?: string | null; taxIdScheme?: string | null; taxIdValue?: string | null } | null;
+  currency?: string | null;
+  source: string;
+  period?: ServicePeriod | null;
+}
+
+export interface TransactionDocument extends ExtractedDocumentBase {
+  type: "transaction";
+  number?: Extracted<string> | null;
+}
+
+export interface StatementEntry {
+  type: "Invoice" | "CreditNote" | "Payment" | "Adjustment" | "Other";
+  docNumber?: Extracted<string> | null;
+  date?: Extracted<string> | null;
+  dueDate?: Extracted<string> | null;
+  /** Signed: charges positive, credits and payments negative. */
+  amount: Extracted<number>;
+  runningBalance?: Extracted<number> | null;
+  reference?: string | null;
+}
+
+export interface StatementDocument extends ExtractedDocumentBase {
+  type: "statement";
+  accountNumber?: string | null;
+  statementDate?: Extracted<string> | null;
+  openingBalance?: Extracted<number> | null;
+  closingBalance?: Extracted<number> | null;
+  aging?: { current?: number | null; days30?: number | null; days60?: number | null; days90Plus?: number | null } | null;
+  entries: StatementEntry[];
+}
+
+export interface StatementReconciliation {
+  openingBalance: number;
+  entriesTotal: number;
+  calculatedClosing: number;
+  printedClosing?: number | null;
+  difference?: number | null;
+  runningBalances: number;
+  /** Entries (the first is 0) whose printed balance does not follow from the one before. */
+  wrongRunningBalances: number[];
+  agingTotal?: number | null;
+  problems: string[];
+  confidence: ConfidenceBreakdown;
+}
+
+export interface DocumentSegment {
+  segmentIndex: number;
+  pages: PageRange;
+  predictedKind: DocumentKind;
+  isImageBased: boolean;
+  signals: string[];
+}
+
+export interface DocumentPipelineResult {
+  segmentIndex: number;
+  document?: TransactionDocument | StatementDocument | null;
+  decision: GateDecision;
+  failures: { check: string; message: string; fields: string[] }[];
+  trace: { step: string; passed: boolean; detail: string }[];
+  statement?: StatementReconciliation | null;
+}
+
+export interface DocumentBundle {
+  fileName: string;
+  totalPages: number;
+  segments: DocumentSegment[];
+  results: DocumentPipelineResult[];
+}
+
 export interface DemoExtractRegionResponse {
   text: string;
   keywords: string;
@@ -224,19 +318,19 @@ export interface RegionInspectionState {
   error: string | null;
 }
 
-export interface TaxRegionPreset {
-  key: string;
-  label: string;
-  country: string;
-  taxRate: number;
+/** A country the server has rules for, with today's rates: GET /demo/regions. */
+export interface TaxRegion {
+  code: string;
+  name: string;
+  currency?: string | null;
+  standardRate: number;
+  rates: number[];
+  /** False: its rules were not checked with the tax office. */
+  isResearched: boolean;
 }
 
-export const TAX_PRESETS: TaxRegionPreset[] = [
-  { key: "AUS-10", label: "Australia (10% GST)", country: "AUS", taxRate: 10 },
-  { key: "NZL-15", label: "New Zealand (15% GST)", country: "NZL", taxRate: 15 },
-  { key: "UK-20", label: "United Kingdom (20% VAT)", country: "UK", taxRate: 20 },
-  { key: "US-0", label: "United States (0% Tax)", country: "US", taxRate: 0 },
-];
+/** Shown until the server's list has arrived. */
+export const DEFAULT_REGION: TaxRegion = { code: "AUS", name: "Australia", currency: "AUD", standardRate: 10, rates: [10, 0], isResearched: true };
 
 export interface SamplePdfPreset {
   id: string;
@@ -268,10 +362,39 @@ export const SAMPLE_PDFS: SamplePdfPreset[] = [
     description: "Line discount % + mixed GST & GST-free rows ($418.50)",
     tag: "Discount / Mixed",
   },
+  {
+    id: "mixed-documents",
+    fileName: "sample-mixed-documents.pdf",
+    label: "Sample Supplier D (Statement + 2 Invoices)",
+    description: "One 4-page file split into its 3 documents, each checked on its own",
+    tag: "Several Documents",
+  },
+  {
+    id: "transposed",
+    fileName: "sample-transposed.pdf",
+    label: "Sample Supplier E (Transposed Table)",
+    description: "Field names down the left, one column per item ($702.90)",
+    tag: "Transposed",
+  },
+  {
+    id: "service-bill",
+    fileName: "sample-service-bill.pdf",
+    label: "Sample Supplier F (Service Bill)",
+    description: "Hours, visits and kWh read out of the descriptions ($875.60)",
+    tag: "Services / Usage",
+  },
+  {
+    id: "statement",
+    fileName: "sample-statement.pdf",
+    label: "Sample Supplier D (Statement)",
+    description: "Opening to closing balance, running balances and aging ($407.00)",
+    tag: "Statement",
+  },
 ];
 
 export type DemoEventType =
   | "pdf_loaded"
+  | "documents_complete"
   | "detect_complete"
   | "extract_complete"
   | "region_sliced"

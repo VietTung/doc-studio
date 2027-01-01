@@ -1,7 +1,8 @@
 {
   "knownDefect": null,
-  "selected": "TaxExclusive",
+  "selected": "TaxByRate",
   "succeeded": [
+    "TaxByRate",
     "TaxExclusive",
     "TaxExclusiveCalculateQuantity",
     "TaxExclusiveCalculateUnitPrice"

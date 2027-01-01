@@ -4,8 +4,10 @@ import { Badge, ConfigProvider, Segmented, Splitter, theme } from "antd";
 import { FilePdfOutlined, TableOutlined } from "@ant-design/icons";
 import type { InvoiceExtractionStudioProps } from "../../types/demo";
 import { useDemoStore } from "../../stores/useDemoStore";
+import DocumentBar from "./DocumentBar";
 import DocumentPanel from "./DocumentPanel";
 import InsightPanel from "./InsightPanel";
+import { isInvoiceLike, selectedDocument } from "./derive";
 import PipelineHeader from "./PipelineHeader";
 import StageCards from "./StageCards";
 import { StudioRuntimeProvider } from "./StudioContext";
@@ -25,9 +27,13 @@ const StudioWorkspace: React.FC<{ embedded: boolean }> = ({ embedded }) => {
   const [mobilePane, setMobilePane] = useState<MobilePane>("document");
 
   const hasInsights = useDemoStore(
-    (s) => Boolean(s.detection.detection || s.extraction.response || s.reconciliation.result)
+    (s) => Boolean(s.documents.bundle || s.detection.detection || s.extraction.response || s.reconciliation.result)
   );
-  const reconciliationDone = useDemoStore((s) => Boolean(s.reconciliation.result && !s.reconciliation.busy));
+  const reconciliationDone = useDemoStore(
+    (s) =>
+      Boolean(s.reconciliation.result && !s.reconciliation.busy) ||
+      (!s.documents.busy && !isInvoiceLike(selectedDocument(s.documents)))
+  );
   const prevReconciledRef = useRef(false);
 
   // Measure actual container width so layout responds cleanly inside iframes, modals, or standalone pages
@@ -73,6 +79,7 @@ const StudioWorkspace: React.FC<{ embedded: boolean }> = ({ embedded }) => {
     >
       <PipelineHeader compact={isMobile} />
       <StageCards compact={isMobile} />
+      <DocumentBar />
 
       {isMobile && (
         <Segmented<MobilePane>

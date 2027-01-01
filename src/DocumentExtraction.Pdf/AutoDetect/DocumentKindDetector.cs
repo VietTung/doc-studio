@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using DocumentExtraction.Pdf.Abstractions;
 using DocumentExtraction.Pdf.Core;
+using DocumentExtraction.Domain.Regions;
+using DocumentExtraction.Regions;
 
 namespace DocumentExtraction.Pdf.AutoDetect
 {
@@ -23,6 +25,11 @@ namespace DocumentExtraction.Pdf.AutoDetect
                 "statement", "statement of account", "account statement", "customer statement", "monthly statement",
             },
         };
+
+        // The titles of the region packs, in their own language.
+        private static readonly Dictionary<string, PdfDocumentType> RegionalTitles = RegionPackRegistry.Countries.Select(p => p.Words).OfType<RegionWords>()
+            .SelectMany(w => w.InvoiceTitles.Select(t => (t, PdfDocumentType.INVOICE)).Concat(w.CreditNoteTitles.Select(t => (t, PdfDocumentType.CREDIT_NOTE)))
+                .Concat(w.StatementTitles.Select(t => (t, PdfDocumentType.STATEMENT)))).ToDictionary(x => x.t, x => x.Item2);
 
         // A document number printed as part of the title: one token holding a digit.
         private static readonly Regex TrailingNumber = new(@"(?:\s+(?:no\.?|number|#))?[\s:#]+\S*\d\S*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -54,12 +61,13 @@ namespace DocumentExtraction.Pdf.AutoDetect
 
         internal static PdfDocumentType? KindOf(string text)
         {
-            string title = Regex.Replace(text.Trim(), @"\s+", " ");
+            string title = Regex.Replace(EastAsianText.Squash(text.Trim()), @"\s+", " ");
             foreach (string candidate in new[] { title, TrailingNumber.Replace(title, string.Empty) })
             {
                 string plain = candidate.Trim(' ', ':', '-', '*', '.').ToLowerInvariant();
                 foreach (var (kind, titles) in Titles)
                     if (titles.Contains(plain)) return kind;
+                if (RegionalTitles.TryGetValue(plain, out var regional)) return regional;
             }
             return null;
         }

@@ -11,9 +11,9 @@ namespace DocumentExtraction.Server.Controllers
         /// <summary>The PDF, base64.</summary>
         public string File { get; set; } = string.Empty;
         public string? FileName { get; set; }
-        /// <summary>Country code, "AUS" when left out. One without a known standard rate needs <see cref="TaxRate"/>.</summary>
+        /// <summary>Country code. Left out, each document is read as the country its tax number, currency or language shows. One without a known standard rate needs <see cref="TaxRate"/>.</summary>
         public string? Country { get; set; }
-        /// <summary>Percent, 0 included; the country's standard rate when left out.</summary>
+        /// <summary>Percent, 0 included; the country's standard rate on the document's date when left out.</summary>
         public int? TaxRate { get; set; }
     }
 
@@ -39,8 +39,10 @@ namespace DocumentExtraction.Server.Controllers
         {
             if (!DemoExtractionService.TryDecodePdf(request.File, out var pdf, out var fileError))
                 return BadRequest(new { message = fileError });
+            // With no country the rate is still checked as for any.
             if (!ProcessingRegion.TryResolve(request.Country, request.TaxRate, out var region, out var regionError))
                 return BadRequest(new { message = regionError });
+            if (string.IsNullOrWhiteSpace(request.Country)) region = ProcessingRegion.Automatic(request.TaxRate);
 
             string fileName = string.IsNullOrWhiteSpace(request.FileName) ? "document.pdf" : request.FileName;
             try

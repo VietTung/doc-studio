@@ -94,7 +94,7 @@ namespace DocumentExtraction.Server.Services
                     Info = detection.FoundTable ? null : "No line-items table was found on this page.",
                     Template = JsonNode.Parse(detection.Template.Template.ToJson()),
                     Detection = ToDetectionDto(detection),
-                    Abns = ExtractAbns(reader),
+                    Abns = ExtractAbns(reader, new PdfPages(0, pageCount)),
                 };
             });
         }
@@ -105,9 +105,29 @@ namespace DocumentExtraction.Server.Services
                 return new DemoAutoExtractResponse { IsSuccess = false, Info = error };
 
             var region = ProcessingRegion.Resolve(request!.Country, request.TaxRate);
-            var result = AutoExtraction.Extract(bytes, region.TaxRate, region.Culture, cancellationToken: cancellationToken);
-
-            var abns = WithReader(bytes, ExtractAbns);
+            string? pagesError = null;
+            var (pages, detection, abns) = WithReader(bytes, reader =>
+            {
+                var found = new Dictionary<int, AutoDetectResult>();
+                AutoDetectResult PageAt(int index) => found.TryGetValue(index, out var known) ? known : found[index] = AutoExtraction.Detect(reader, index);
+                int count = reader.GetPageCount();
+                PdfPages chosen;
+                if (request.StartPage is { } start)
+                {
+                    int end = request.EndPage ?? start;
+                    if (start < 1 || end < start || end > count) pagesError = $"The PDF has no pages {start} to {end} (total pages: {count}).";
+                    chosen = pagesError == null ? new PdfPages(start - 1, end - start + 1) : new PdfPages(0, 1);
+                }
+                else
+                {
+                    var parts = AttachmentSegmenter.Segment(reader, PageAt, cancellationToken);
+                    chosen = (parts.FirstOrDefault(p => p.IsFinancial) ?? parts[0]).Pages;
+                }
+                return (chosen, AutoExtraction.DetectDocument(reader, chosen, PageAt), ExtractAbns(reader, chosen));
+            });
+            if (pagesError != null) return new DemoAutoExtractResponse { IsSuccess = false, Info = pagesError };
+            region = region.For(ref detection);
+            var result = AutoExtraction.Extract(bytes, region.TaxRate, region.Culture, cancellationToken: cancellationToken, pages: pages, detected: detection, pack: region.Pack);
 
             var page = PageEvidence.From(result.Detection);
             string? expectedAbn = result.Detection.HeaderFields.FirstOrDefault(f => f.Field == HeaderField.SupplierAbn)?.Value
@@ -205,10 +225,9 @@ namespace DocumentExtraction.Server.Services
             }
         }
 
-        private static List<string> ExtractAbns(IPdfTextReader reader)
+        private static List<string> ExtractAbns(IPdfTextReader reader, PdfPages pages)
         {
-            int pages = Math.Min(reader.GetPageCount(), 5);
-            var text = string.Join("\n", Enumerable.Range(0, pages).Select(reader.GetTextFromPage));
+            var text = string.Join("\n", Enumerable.Range(pages.First, Math.Min(pages.Count, 5)).Select(reader.GetTextFromPage));
             return new AttachmentExtractor().Extract(text).Abns.Distinct().ToList();
         }
 

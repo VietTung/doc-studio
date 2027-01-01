@@ -1,8 +1,10 @@
 using System.Net;
+using DocumentExtraction.Domain.Documents;
 using System.Net.Http.Json;
 using System.Text.Json;
 using DocumentExtraction.Server.Models;
 using DocumentExtraction.Pdf.AutoDetect;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace DocumentExtraction.Tests
@@ -17,7 +19,8 @@ namespace DocumentExtraction.Tests
         [OneTimeSetUp]
         public void Setup()
         {
-            _factory = new WebApplicationFactory<Program>();
+            // These tests together send more than the demo's 60 requests a minute; the limiter would hold the rest for the next minute.
+            _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting("RateLimit:PermitsPerMinute", "1000"));
             _client = _factory.CreateClient();
         }
 
@@ -228,6 +231,37 @@ namespace DocumentExtraction.Tests
             }
         }
 
+        /// <summary>The Studio opens one document of a file at a time: each must read as the pipeline read it.</summary>
+        [Test]
+        public async Task AutoExtractReadsTheChosenPages()
+        {
+            string file = Convert.ToBase64String(SampleLayoutGenerator.MixedDocumentsSample());
+            var bundleResponse = await _client.PostAsJsonAsync("/api/v1/documents/extract", new { file, country = "AUS", taxRate = 10 });
+            bundleResponse.EnsureSuccessStatusCode();
+            var bundle = (await bundleResponse.Content.ReadFromJsonAsync<DocumentBundle>(JsonOpts))!;
+            var invoices = bundle.Results.Select(r => r.Document).OfType<TransactionDocument>().ToList();
+            Assert.That(invoices, Has.Count.EqualTo(2));
+
+            async Task<DemoAutoExtractResponse> ExtractAsync(int? start, int? end)
+            {
+                var response = await _client.PostAsJsonAsync("/api/demo/auto-extract", new DemoAutoExtractRequest { File = file, Country = "AUS", TaxRate = 10, StartPage = start, EndPage = end });
+                response.EnsureSuccessStatusCode();
+                return (await response.Content.ReadFromJsonAsync<DemoAutoExtractResponse>(JsonOpts))!;
+            }
+
+            foreach (var invoice in invoices)
+            {
+                var extracted = await ExtractAsync(invoice.Pages.StartPage, invoice.Pages.EndPage);
+                Assert.That(extracted.IsSuccess, Is.True, extracted.Info);
+                Assert.That(extracted.Invoices.Single().InvoiceNumber, Is.EqualTo(invoice.Number!.Value));
+                Assert.That(extracted.Invoices.Single().LineItems, Has.Count.EqualTo(invoice.Lines.Count));
+            }
+
+            var outside = await ExtractAsync(bundle.TotalPages + 1, null);
+            Assert.That(outside.IsSuccess, Is.False);
+            Assert.That(outside.Info, Does.Contain($"total pages: {bundle.TotalPages}"));
+        }
+
         /// <summary>
         /// Regenerates the demo's committed sample PDFs. Explicit, so an ordinary test run leaves the source tree alone:
         /// dotnet test --filter "Name=WriteSyntheticSamplePdfsToClientPublicFolder"
@@ -240,6 +274,10 @@ namespace DocumentExtraction.Tests
             File.WriteAllBytes(Path.Combine(dir, "sample-tax-exclusive.pdf"), SampleInvoiceGenerator.TaxExclusiveSample());
             File.WriteAllBytes(Path.Combine(dir, "sample-tax-inclusive.pdf"), SampleInvoiceGenerator.TaxInclusiveSample());
             File.WriteAllBytes(Path.Combine(dir, "sample-discount-mixed-tax.pdf"), SampleInvoiceGenerator.DiscountAndMixedTaxSample());
+            File.WriteAllBytes(Path.Combine(dir, "sample-mixed-documents.pdf"), SampleLayoutGenerator.MixedDocumentsSample());
+            File.WriteAllBytes(Path.Combine(dir, "sample-transposed.pdf"), SampleLayoutGenerator.TransposedSample());
+            File.WriteAllBytes(Path.Combine(dir, "sample-service-bill.pdf"), SampleLayoutGenerator.ServiceBillSample());
+            File.WriteAllBytes(Path.Combine(dir, "sample-statement.pdf"), SampleLayoutGenerator.StatementSample());
             Assert.That(File.Exists(Path.Combine(dir, "sample-tax-exclusive.pdf")), Is.True);
         }
     }
